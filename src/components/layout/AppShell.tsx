@@ -1,5 +1,6 @@
 import { Link, useRouter, useRouterState } from "@tanstack/react-router";
 import {
+  CircleHelp,
   Bell,
   X,
   ClipboardList,
@@ -54,6 +55,7 @@ import {
 } from "@/components/ui/select";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { useAuth } from "@/lib/auth";
+import { canAccessRoute, routeAccessFor } from "@/lib/nav-access";
 import { useI18n } from "@/lib/i18n";
 import { HubTabs } from "@/modules/shell/HubTabs";
 import { hubForPath, type Hub } from "@/modules/shell/hubs";
@@ -288,6 +290,14 @@ export function AppShell({ children }: { children: ReactNode }) {
               {lang === "en" ? "العربية" : "English"}
             </Button>
 
+            {canAccessRoute(routeAccessFor(me?.roleNames), "/guide") && (
+              <Button asChild variant="ghost" size="icon" aria-label={lang === "ar" ? "مساعدة: دليل الاستخدام" : "Help: user guide"} title={lang === "ar" ? "دليل الاستخدام" : "User guide"}>
+                <Link to="/guide">
+                  <CircleHelp className="size-5" />
+                </Link>
+              </Button>
+            )}
+
             <DropdownMenu open={notificationsOpen} onOpenChange={setNotificationsOpen}>
               <DropdownMenuTrigger asChild>
                 <Button
@@ -429,7 +439,8 @@ export function AppShell({ children }: { children: ReactNode }) {
 function routeIcon(path: string): LucideIcon | undefined {
   const hub = hubForPath(path);
   if (!hub) return undefined;
-  const tab = [...hub.tabs]
+  const tab = hub.tabs
+    .flatMap((t) => [t, ...(t.children ?? [])])
     .sort((a, b) => b.to.length - a.to.length)
     .find((t) => path === t.to || path.startsWith(`${t.to}/`));
   return tab?.icon ?? hub.icon;

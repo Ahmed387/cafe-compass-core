@@ -22,7 +22,17 @@ export function useHubAccess() {
         (!tab.superAdminOnly || isSuperAdmin)
       );
     };
-    const hubs: Hub[] = HUBS.map((hub) => ({ ...hub, tabs: hub.tabs.filter(allowedTab(hub)) })).filter(
+    // A tab stays when its own page or any page merged under it is allowed. If only a child is
+    // allowed, that child takes the tab's place so the link never lands on a blocked page.
+    const visibleTabs = (hub: Hub): HubTab[] =>
+      hub.tabs.flatMap((tab) => {
+        const ok = allowedTab(hub);
+        const children = (tab.children ?? []).filter(ok);
+        if (ok(tab)) return [{ ...tab, children }];
+        const [first, ...rest] = children;
+        return first ? [{ ...first, children: rest }] : [];
+      });
+    const hubs: Hub[] = HUBS.map((hub) => ({ ...hub, tabs: visibleTabs(hub) })).filter(
       (hub) => hub.tabs.length > 0,
     );
     return { hubs, ready: Boolean(me) };

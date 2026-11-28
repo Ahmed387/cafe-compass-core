@@ -250,7 +250,7 @@ export function UserAccessDialog({
                 <span className="text-sm font-medium">{t(hub.labelKey)}</span>
                 <NavState path={hub.path} />
               </div>
-              {hub.tabs.filter((tab) => tab.to !== hub.path).map((tab) => (
+              {hub.tabs.flatMap((tab) => [tab, ...(tab.children ?? [])]).filter((tab) => tab.to !== hub.path).map((tab) => (
                 <div key={tab.to} className="flex items-center justify-between gap-2 ps-4">
                   <span className="text-xs text-muted-foreground">{t(tab.labelKey)}</span>
                   <NavState path={tab.to} />
