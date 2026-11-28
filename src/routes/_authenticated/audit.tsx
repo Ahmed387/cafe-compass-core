@@ -54,7 +54,7 @@ function AuditPage() {
       const { data, error } = await supabase
         .from("audit_logs")
         .select(
-          "id, action, module, entity_type, entity_id, created_at, reason, user_id, user_profiles(display_name, first_name, last_name)",
+          "id, action, module, entity_type, entity_id, created_at, reason, new_values, user_id, user_profiles(display_name, first_name, last_name)",
         )
         .order("created_at", { ascending: false })
         .limit(limit);
@@ -186,7 +186,7 @@ function AuditPage() {
                         {entityLabel(row.entity_type, row.entity_id)}
                       </TableCell>
                       <TableCell className="min-w-56 align-middle text-start text-muted-foreground">
-                        {row.reason ?? "—"}
+                        {row.reason ?? changeSummary(row.new_values, lang === "ar") ?? "—"}
                       </TableCell>
                     </TableRow>
                   ))}
@@ -206,3 +206,14 @@ function AuditPage() {
     </div>
   );
 }
+
+/** A permission switch says nothing in "reason": show which permission went on or off instead. */
+function changeSummary(values: unknown, ar: boolean): string | null {
+  if (!values || typeof values !== "object") return null;
+  const { permission, enabled } = values as { permission?: unknown; enabled?: unknown };
+  if (typeof permission === "string" && typeof enabled === "boolean") {
+    return `${permission} → ${enabled ? (ar ? "اتفعلت" : "on") : ar ? "اتقفلت" : "off"}`;
+  }
+  return null;
+}
+
