@@ -198,21 +198,29 @@ async function addCashierOnlyProducts(
       display_order: 10_000 + Number(p.display_order ?? 0),
       serve_type: "none",
       is_available: p.is_available !== false,
-      variants: (p.sizes ?? [])
-        .filter((s) => s.is_active !== false)
-        .sort((a, b) => Number(a.display_order ?? 0) - Number(b.display_order ?? 0))
-        .map((s) => ({
-          id: s.id,
-          key: s.id,
-          name_ar: s.name_ar?.trim() || s.name,
-          name_en: s.name,
-          price: base + Number(s.price_delta ?? 0),
-          display_order: Number(s.display_order ?? 0),
-        })),
+      variants: withBaseSize(p.id, base, (p.sizes ?? []).filter((s) => s.is_active !== false))
+        .sort((a, b) => a.display_order - b.display_order),
       addons: [],
     });
   }
   return extra.items.length > 0 ? [...categories, extra] : categories;
+}
+
+/**
+ * Sizes on the QR menu, matching the cashier: when every size is an upgrade (none at +0), the base
+ * price is still sold as "Single", so it is listed first.
+ */
+function withBaseSize(productId: string, base: number, sizes: CashierProduct["sizes"]) {
+  const list = sizes.map((s) => ({
+    id: s.id,
+    key: s.id,
+    name_ar: s.name_ar?.trim() || s.name,
+    name_en: s.name,
+    price: base + Number(s.price_delta ?? 0),
+    display_order: Number(s.display_order ?? 0),
+  }));
+  if (list.length === 0 || sizes.some((s) => Number(s.price_delta) === 0)) return list;
+  return [{ id: `${productId}-base`, key: "single", name_ar: "سينجل", name_en: "Single", price: base, display_order: -1 }, ...list];
 }
 
 /** Product photos live in a private bucket, so sign them for guests (6 hours, like the branch menu). */

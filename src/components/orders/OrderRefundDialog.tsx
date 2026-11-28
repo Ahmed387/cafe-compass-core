@@ -181,10 +181,12 @@ export function OrderRefundDialog({
   }
   const tenders = [...paidBy.entries()].filter(([, amount]) => amount > 0).sort((a, b) => b[1] - a[1]);
   const mainTender = tenders[0]?.[0] ?? "cash";
+  const splitBill = tenders.length > 1;
   // Refund the way the customer paid: an InstaPay bill must not default to taking cash out of the drawer.
+  // A bill paid by more than one method defaults to "as paid": the server splits the refund across them.
   useEffect(() => {
-    if (open) setMethod(mainTender);
-  }, [open, order?.id, mainTender]);
+    if (open) setMethod(splitBill ? "auto" : mainTender);
+  }, [open, order?.id, mainTender, splitBill]);
   const cashLeft = Math.max(0, paidTotal - walletPaid - (prior.data?.refundedCash ?? 0));
   const walletLeft = Math.max(0, walletPaid - (prior.data?.refundedWallet ?? 0));
   const refundable = cashLeft + walletLeft;
@@ -458,6 +460,9 @@ export function OrderRefundDialog({
                 value={method}
                 onChange={(e) => setMethod(e.target.value)}
               >
+                {splitBill && (
+                  <option value="auto">{ar ? "زي ما اتدفع (مقسوم)" : "As paid (split)"}</option>
+                )}
                 <option value="cash">{ar ? "كاش" : "Cash"}</option>
                 <option value="instapay">InstaPay</option>
                 <option value="wallet">{ar ? "محفظة إلكترونية" : "Wallet"}</option>
@@ -468,9 +473,13 @@ export function OrderRefundDialog({
                   {tenders
                     .map(([k, amount]) => `${k === "cash" ? (ar ? "كاش" : "cash") : k === "instapay" ? "InstaPay" : ar ? "محفظة" : "wallet"} ${formatMoney(amount, currency, lang)}`)
                     .join(" + ")}
-                  {ar
-                    ? ". المرتجع كله بيطلع بالطريقة اللي تختارها، فلو اخترت كاش المبلغ كله هيتخصم من الدرج."
-                    : ". The whole refund goes out by the method you pick, so choosing cash takes all of it from the drawer."}
+                  {method === "auto"
+                    ? ar
+                      ? ". المرتجع هيتقسم بنفس النسبة على كل طريقة."
+                      : ". The refund is split across them in the same proportion."
+                    : ar
+                      ? ". المرتجع كله بيطلع بالطريقة اللي تختارها، فلو اخترت كاش المبلغ كله هيتخصم من الدرج."
+                      : ". The whole refund goes out by the method you pick, so choosing cash takes all of it from the drawer."}
                 </p>
               )}
             </div>

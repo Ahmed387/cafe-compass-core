@@ -1707,6 +1707,21 @@ export type Database = {
           },
         ]
       }
+      notification_clears: {
+        Row: {
+          cleared_at: string
+          profile_id: string
+        }
+        Insert: {
+          cleared_at?: string
+          profile_id: string
+        }
+        Update: {
+          cleared_at?: string
+          profile_id?: string
+        }
+        Relationships: []
+      }
       notifications: {
         Row: {
           body: string | null
@@ -6195,6 +6210,7 @@ export type Database = {
         Args: { _branch_id: string; _items: Json }
         Returns: undefined
       }
+      clear_my_notifications: { Args: never; Returns: string }
       clock_in: { Args: { _branch_id?: string }; Returns: string }
       clock_out: { Args: never; Returns: string }
       close_shift: {
