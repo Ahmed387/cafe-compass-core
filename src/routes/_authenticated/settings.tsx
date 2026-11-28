@@ -158,6 +158,7 @@ function SettingsPage() {
 
       {me?.roleNames.includes("Super Admin") && <ReceiptFooterCard />}
       {me?.roleNames.includes("Super Admin") && <CashierDiscountCapCard />}
+      {me?.roleNames.includes("Super Admin") && <StockModeCard />}
       <h2 className="mb-2 mt-8 text-sm font-semibold text-muted-foreground">{lang === "ar" ? "٢. سياسات الورديات وساعات العمل" : "2. Shift policies & working hours"}</h2>
       <ScheduleCard readOnly={readOnly} />
       <ShiftPolicyCard readOnly={readOnly} />
@@ -466,6 +467,59 @@ function ShiftPolicyCard({ readOnly }: { readOnly: boolean }) {
             {t("common.save")}
           </Button>
         )}
+      </CardContent>
+    </Card>
+  );
+}
+
+// ===== Stock mode: one store per branch, or separate bar and main store (super admin) =====
+function StockModeCard() {
+  const { lang } = useI18n();
+  const ar = lang === "ar";
+  const { me } = useAuth();
+  const queryClient = useQueryClient();
+  const branchId = me?.branches?.[0]?.id ?? null;
+  const { data: single } = useQuery({
+    queryKey: ["stock-single-location", branchId],
+    enabled: Boolean(branchId),
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc("stock_single_location", { _branch_id: branchId! });
+      if (error) throw error;
+      return Boolean(data);
+    },
+  });
+  const save = useMutation({
+    mutationFn: async (value: boolean) => {
+      const { error } = await supabase.rpc("set_stock_single_location", { _single: value });
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["stock-single-location"] });
+      toast.success(ar ? "تم حفظ طريقة المخزن." : "Stock mode saved.");
+    },
+    onError: (error) => toast.error(friendlyError(error, lang)),
+  });
+  return (
+    <Card className="mb-4">
+      <CardHeader>
+        <CardTitle className="text-base">{ar ? "طريقة المخزن" : "Stock mode"}</CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        <div className="flex items-center justify-between gap-3 rounded-md border border-border p-3">
+          <div>
+            <Label>{ar ? "مخزن واحد للفرع" : "One store per branch"}</Label>
+            <p className="text-xs text-muted-foreground">
+              {single === false
+                ? ar
+                  ? "البار منفصل: البيع لازم يغطيه رصيد البار، والبار بيتملى بتحويل من المخزن."
+                  : "Separate bar: a sale must be covered by bar stock; the bar is refilled by transfers."
+                : ar
+                  ? "البيع بيخصم من رصيد الفرع كله، من غير تحويل للبار."
+                  : "Sales take from the branch's whole stock, with no bar transfers."}
+            </p>
+          </div>
+          <Switch checked={single !== false} disabled={single === undefined || save.isPending} onCheckedChange={(v) => save.mutate(v)} />
+        </div>
       </CardContent>
     </Card>
   );

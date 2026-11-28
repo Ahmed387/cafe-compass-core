@@ -215,15 +215,11 @@ export function LivePositionPanel() {
             />
             <KpiCard
               label={ar ? "المصروفات والمرتبات" : "Expenses & salaries"}
-              value={money(
-                Number(d.month.expenses) +
-                  Number(d.month.payroll_recorded) +
-                  Number(d.month.salaries_accrued),
-              )}
+              value={money(Number(d.month.expenses) + Number(d.month.payroll_recorded))}
               formula={
                 ar
-                  ? "المصروفات المعتمدة + المرتبات المصروفة + نصيب الأيام اللي عدّت من مرتبات الشهر اللي لسه متصرفتش."
-                  : "Approved expenses + salaries paid + this month's unpaid salaries for the days already worked."
+                  ? "المصروفات المعتمدة + المرتبات المتسجلة. المرتبات اللي لسه ماتسجلتش مش محسوبة."
+                  : "Approved expenses + recorded salaries. Salaries not recorded yet are not counted."
               }
               details={
                 <div className="space-y-2">
@@ -231,8 +227,8 @@ export function LivePositionPanel() {
                   {row(ar ? "مرتبات اتصرفت" : "Salaries paid", money(d.month.payroll_recorded))}
                   {row(
                     ar
-                      ? `مرتبات مستحقة لحد النهارده (${d.days_passed}/${d.days_in_month} يوم)`
-                      : `Salaries accrued to date (${d.days_passed}/${d.days_in_month} days)`,
+                      ? `تقدير مرتبات لسه ماتسجلتش (${d.days_passed}/${d.days_in_month} يوم) — للعلم، مش محسوب`
+                      : `Estimate of unrecorded salaries (${d.days_passed}/${d.days_in_month} days) — info only, not counted`,
                     money(d.month.salaries_accrued),
                   )}
                   {row(
@@ -249,8 +245,8 @@ export function LivePositionPanel() {
               value={money(d.month.net_profit)}
               formula={
                 ar
-                  ? "المبيعات − الخامات والهالك − المصروفات − المرتبات (المصروفة + المستحقة لحد النهارده) − عجز الدرج."
-                  : "Sales − ingredients & waste − expenses − salaries (paid + accrued) − drawer shortages."
+                  ? "المبيعات − الخامات والهالك − المصروفات − المرتبات المتسجلة − عجز الدرج. نفس رقم صفحة الأرباح والتوزيع."
+                  : "Sales − ingredients & waste − expenses − recorded salaries − drawer shortages. Same figure as the profit and payout pages."
               }
             />
           </div>

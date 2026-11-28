@@ -7056,6 +7056,14 @@ export type Database = {
         Args: never
         Returns: number
       }
+      set_stock_single_location: {
+        Args: { _single: boolean }
+        Returns: boolean
+      }
+      stock_single_location: {
+        Args: { _branch_id: string }
+        Returns: boolean
+      }
       set_partner_dividends_paused: {
         Args: { _partner_id: string; _paused: boolean; _share_mode?: string }
         Returns: undefined
