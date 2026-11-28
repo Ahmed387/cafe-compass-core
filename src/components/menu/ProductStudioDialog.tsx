@@ -316,8 +316,10 @@ export function ProductStudioDialog({
   const ready =
     open &&
     !items.isLoading &&
-    !library.isLoading &&
-    (!product?.id || (!productRecipe.isLoading && !productGroups.isLoading));
+    !library.isFetching &&
+    // isFetching, not isLoading: a cached copy from an earlier open can be stale (e.g. the product was
+    // saved since), and hydrating from it would make the next save silently drop that recipe / add-ons.
+    (!product?.id || (!productRecipe.isFetching && !productGroups.isFetching));
 
   useEffect(() => {
     if (!open) return;
@@ -482,6 +484,9 @@ export function ProductStudioDialog({
           "modifier-groups",
           "studio-modifier-library",
           "product-modifier-links",
+          "studio-recipe",
+          "studio-product-groups",
+          "pos-all-modifier-groups",
           "pos-products",
           "pos-categories",
           "pos-modifiers",
