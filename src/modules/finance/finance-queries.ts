@@ -94,7 +94,8 @@ export type PayoutPreview = {
   sustainability: Sustainability;
   checks: Record<
     | "range_valid" | "no_overlap" | "no_open_shifts" | "no_open_orders" | "net_positive"
-    | "fund_within_limit" | "partner_pool_positive" | "shares_total_100" | "payroll_recorded",
+    | "fund_within_limit" | "partner_pool_positive" | "shares_total_100" | "payroll_recorded"
+    | "no_unpaid_gap",
     boolean
   >;
   /** Employees with a salary and no salary line for a month in the range (blocks the payout). */
@@ -104,6 +105,10 @@ export type PayoutPreview = {
     count: number;
   };
   overlaps: Array<{ id: string; from: string; to: string }>;
+  /** Earliest days before the range that no payout covers (blocks the payout, so a loss can't be skipped). */
+  unpaid_gap?: { from: string; to: string } | null;
+  /** Months (YYYY-MM) in the range with no expense recorded at all. Warning only. */
+  months_without_expenses?: string[];
   open_shifts: number;
   open_orders: number;
   share_total: number;

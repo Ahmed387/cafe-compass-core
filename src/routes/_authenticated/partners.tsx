@@ -99,7 +99,7 @@ function PartnersPage() {
   const [openPartner, setOpenPartner] = useState(false);
   const [partnerForm, setPartnerForm] = useState({ name: "", email: "", phone: "" });
   const [capitalFor, setCapitalFor] = useState<{ id: string; name: string } | null>(null);
-  const [editPartner, setEditPartner] = useState<{ id: string; name: string; share: string } | null>(null);
+  const [editPartner, setEditPartner] = useState<{ id: string; name: string; share: string; originalShare: string } | null>(null);
   const [statementFor, setStatementFor] = useState<PartnerRow | null>(null);
   const [liquidationFor, setLiquidationFor] = useState<LiquidationPartner | null>(null);
   const [deleteFor, setDeleteFor] = useState<{ id: string; name: string } | null>(null);
@@ -153,11 +153,14 @@ function PartnersPage() {
   const updatePartner = useMutation({
     mutationFn: async () => {
       if (!editPartner) return;
+      // Empty share = put every partner back on capital shares. A new share moves the
+      // other partners in proportion, so the total stays 100%.
       const share = editPartner.share.trim() === "" ? undefined : Number(editPartner.share);
+      const cleared = share === undefined && editPartner.originalShare.trim() !== "";
       const { error } = await supabase.rpc("update_partner_details", {
         _partner_id: editPartner.id,
         _name: editPartner.name.trim(),
-        ...(share === undefined ? {} : { _profit_share_percentage: share }),
+        ...(share !== undefined ? { _profit_share_percentage: share } : cleared ? { _reset_to_capital: true } : {}),
       });
       if (error) throw error;
     },
@@ -533,6 +536,7 @@ function PartnersPage() {
                                   id: partner.id,
                                   name: partner.name,
                                   share: partner.profit_share_percentage == null ? "" : String(partner.profit_share_percentage),
+                                  originalShare: partner.profit_share_percentage == null ? "" : String(partner.profit_share_percentage),
                                 })}>
                                   <Pencil />
                                 </Button>
@@ -687,7 +691,7 @@ function PartnersPage() {
           <DialogHeader><DialogTitle>{lang === "ar" ? "تعديل الشريك" : "Edit partner"}</DialogTitle></DialogHeader>
           <div className="space-y-3">
             <div className="space-y-2"><Label>{t("common.name")}</Label><Input value={editPartner?.name ?? ""} onChange={(event) => setEditPartner((current) => current ? { ...current, name: event.target.value } : current)} /></div>
-            <div className="space-y-2"><Label>{lang === "ar" ? "نسبة الأرباح %" : "Profit share %"}</Label><Input type="number" min="0" max="100" step="0.0001" value={editPartner?.share ?? ""} onChange={(event) => setEditPartner((current) => current ? { ...current, share: event.target.value } : current)} /><p className="text-xs text-muted-foreground">{lang === "ar" ? "اتركها فارغة لاستخدام النسبة المحسوبة من رأس المال." : "Leave blank to use the capital-derived share."}</p></div>
+            <div className="space-y-2"><Label>{lang === "ar" ? "نسبة الأرباح %" : "Profit share %"}</Label><Input type="number" min="0" max="100" step="0.0001" value={editPartner?.share ?? ""} onChange={(event) => setEditPartner((current) => current ? { ...current, share: event.target.value } : current)} /><p className="text-xs text-muted-foreground">{lang === "ar" ? "لو غيّرت النسبة، باقي الشركاء هيتعدلوا بنفس نسبهم لبعض عشان المجموع يفضل ١٠٠٪. لو سبتها فاضية، كل الشركاء يرجعوا لنسبهم من رأس المال." : "Changing it moves the other partners in proportion so the total stays 100%. Leave it empty to put every partner back on capital shares."}</p></div>
           </div>
           <DialogFooter><Button onClick={() => updatePartner.mutate()} disabled={!editPartner?.name.trim() || updatePartner.isPending}>{t("common.save")}</Button></DialogFooter>
         </DialogContent>

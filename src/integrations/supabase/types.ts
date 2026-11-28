@@ -7237,6 +7237,7 @@ export type Database = {
           _name: string
           _partner_id: string
           _profit_share_percentage?: number
+          _reset_to_capital?: boolean
         }
         Returns: undefined
       }
