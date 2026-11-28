@@ -1184,6 +1184,13 @@ function PosPage() {
   // Picking a partner from the cart dropdown auto-switches the order to their tab.
   const onPartnerTab = partnerMode === "tab" || Boolean(partnerId);
 
+  // One id per checkout attempt: a double tap or a retry after a dropped connection
+  // sends the same id, and the server returns the order it already created.
+  const [orderRequest] = useState(() => ({
+    id: null as string | null,
+    body: "",
+    doneOrderId: null as string | null,
+  }));
   const submitOrder = useMutation({
     mutationFn: async () => {
       if (!onPartnerTab) {
@@ -1193,7 +1200,7 @@ function PosPage() {
       }
       if (tableMissing) throw new Error(t("pos.tableRequired"));
       const payments = toServerPayments(payRows, (key) => methodByKey(key)?.id ?? null);
-      const { data, error } = await supabase.rpc("create_pos_order_with_table", {
+      const args = {
         _branch_id: currentBranchId!,
         _items: cart.map((line) => ({
           custom: Boolean(line.custom),
@@ -1220,17 +1227,32 @@ function PosPage() {
         ...(customer ? { _customer_id: customer.id } : {}),
         ...(partnerId ? { _partner_id: partnerId } : {}),
         _on_partner_tab: onPartnerTab,
+      };
+      const body = JSON.stringify(args);
+      if (!orderRequest.id || orderRequest.body !== body) {
+        orderRequest.id = crypto.randomUUID();
+        orderRequest.body = body;
+      }
+      const { data, error } = await supabase.rpc("create_pos_order_with_table", {
+        ...args,
+        _client_request_id: orderRequest.id,
       });
       if (error) throw error;
+      orderRequest.id = null;
       const created = data?.[0];
       return created ? { id: created.out_id, number: created.out_number } : null;
     },
     onSuccess: async (createdOrder) => {
+      // Rapid taps can resolve more than once with the same order: print and notify once.
+      if (createdOrder?.id && createdOrder.id === orderRequest.doneOrderId) return;
+      orderRequest.doneOrderId = createdOrder?.id ?? null;
       setPayOpen(false);
       const orderNumber = createdOrder?.number ?? null;
       setLastOrder(orderNumber ? invoiceSequence(orderNumber) : null);
       await queryClient.invalidateQueries({ queryKey: ["orders"] });
       await queryClient.invalidateQueries({ queryKey: ["loyalty-customers"] });
+      // Shift KPIs on this screen read the financial engine.
+      void queryClient.invalidateQueries({ queryKey: ["financial-engine"] });
       toast.success(
         `${t("pos.orderDone")} ${orderNumber ? `#${invoiceSequence(orderNumber)}` : ""}`,
       );
