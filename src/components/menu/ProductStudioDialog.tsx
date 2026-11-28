@@ -36,6 +36,8 @@ export type StudioProduct = {
   base_price: number | string | null;
   category_id: string | null;
   image_url: string | null;
+  /** false = sold without stock deduction, so it needs no recipe. New products track stock. */
+  track_stock?: boolean | null;
 };
 
 type Named = { name: string; name_ar: string | null };
@@ -314,8 +316,10 @@ export function ProductStudioDialog({
   const ready =
     open &&
     !items.isLoading &&
-    !library.isLoading &&
-    (!product?.id || (!productRecipe.isLoading && !productGroups.isLoading));
+    !library.isFetching &&
+    // isFetching, not isLoading: a cached copy from an earlier open can be stale (e.g. the product was
+    // saved since), and hydrating from it would make the next save silently drop that recipe / add-ons.
+    (!product?.id || (!productRecipe.isFetching && !productGroups.isFetching));
 
   useEffect(() => {
     if (!open) return;
@@ -480,6 +484,9 @@ export function ProductStudioDialog({
           "modifier-groups",
           "studio-modifier-library",
           "product-modifier-links",
+          "studio-recipe",
+          "studio-product-groups",
+          "pos-all-modifier-groups",
           "pos-products",
           "pos-categories",
           "pos-modifiers",
@@ -702,6 +709,14 @@ export function ProductStudioDialog({
               <Plus className="me-1 size-4" />
               {tr("إضافة مكوّن آخر", "Add ingredient")}
             </Button>
+            {product?.track_stock !== false && !rows.some((row) => row.item_id && Number(row.quantity) > 0) && (
+              <p role="status" className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-300">
+                {tr(
+                  "من غير وصفة الكاشير مش هيقبل يبيع الصنف ده، ومش هيظهر في منيو الـ QR. ضيف مكوّن واحد على الأقل.",
+                  "Without a recipe the cashier won't sell this product and it won't show on the QR menu. Add at least one ingredient.",
+                )}
+              </p>
+            )}
           </section>
 
           {/* C — pricing */}

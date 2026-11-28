@@ -37,10 +37,12 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
 import { formatDate, formatMoney, friendlyError } from "@/lib/format";
+import { cashDescription } from "@/lib/cash-labels";
 import { useI18n } from "@/lib/i18n";
 import { ExportCsvButton } from "@/components/ui/export-button";
 import type { CsvColumn } from "@/lib/csv";
 import { businessMonth, businessToday, monthBounds } from "@/core/finance/business-dates";
+import { methodLabel } from "@/lib/method-labels";
 
 type MovementExportRow = {
   txn_date: string;
@@ -473,7 +475,7 @@ export function TreasuryPage() {
                             : row.category}
                         </Badge>
                       </TableCell>
-                      <TableCell className="text-muted-foreground">{row.method}</TableCell>
+                      <TableCell className="text-muted-foreground">{methodLabel(row.method, lang === "ar" ? "ar" : "en")}</TableCell>
                       <TableCell className="text-end tabular-nums text-emerald-600">
                         {row.direction === "in" ? formatMoney(row.amount, currency, lang) : "—"}
                       </TableCell>
@@ -481,7 +483,7 @@ export function TreasuryPage() {
                         {row.direction === "out" ? formatMoney(row.amount, currency, lang) : "—"}
                       </TableCell>
                       <TableCell className="text-muted-foreground">
-                        {row.description ?? "—"}
+                        {cashDescription(row.description, lang === "ar" ? "ar" : "en") || "—"}
                       </TableCell>
                     </TableRow>
                   ))}

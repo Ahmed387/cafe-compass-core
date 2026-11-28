@@ -37,13 +37,9 @@ export type HrRow = {
   already_generated: boolean;
 };
 
-export const JOB_TITLES: Record<string, { ar: string; en: string }> = {
-  cashier: { ar: "كاشير", en: "Cashier" },
-  barista: { ar: "باريستا", en: "Barista" },
-  floor_staff: { ar: "خدمة صالة", en: "Floor Staff" },
-  manager: { ar: "مدير", en: "Manager" },
-  general_manager: { ar: "شريك مدير / مدير تشغيلي", en: "Managing partner / GM" },
-};
+import { JOB_TITLES } from "@/lib/job-titles";
+
+export { JOB_TITLES };
 
 export function EmployeeDrawer({
   row, onClose, editable, canBonus = false, currency, periodEnd,

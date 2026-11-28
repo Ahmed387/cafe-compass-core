@@ -1,0 +1,6 @@
+{
+  // Nitro generates the real Worker config at build time (.output/server/wrangler.json)
+  // and merges this file into it. `wrangler preview`, used by Cloudflare for branch
+  // previews, refuses to run unless the config has a `previews` block (it may be empty).
+  "previews": {}
+}

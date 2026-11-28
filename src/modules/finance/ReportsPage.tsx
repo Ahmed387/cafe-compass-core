@@ -62,6 +62,7 @@ import { ExportCsvButton } from "@/components/ui/export-button";
 import { ProductSalesBreakdown } from "@/modules/finance/ProductSalesBreakdown";
 import type { CsvColumn } from "@/lib/csv";
 import { addDays, businessToday } from "@/core/finance/business-dates";
+import { methodLabel } from "@/lib/method-labels";
 
 type OrderExportRow = {
   order_number: string;
@@ -509,7 +510,7 @@ export function ReportsPage() {
                 <TableBody>
                   {sales.by_method.map((row) => (
                     <TableRow key={row.method}>
-                      <TableCell className="font-medium">{row.method}</TableCell>
+                      <TableCell className="font-medium">{methodLabel(row.method, lang === "ar" ? "ar" : "en")}</TableCell>
                       <TableCell className="text-end">{money(Number(row.amount))}</TableCell>
                     </TableRow>
                   ))}

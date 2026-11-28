@@ -1,6 +1,6 @@
 import { addDays, businessToday } from "@/core/finance/business-dates";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 
 import { EmptyState, NoPermission, PageHeader } from "@/components/layout/AppShell";
@@ -101,7 +101,8 @@ type PurchaseRow = {
   }[];
 };
 
-export function PurchasesPage() {
+/** openNew: arrive with the new-invoice form already open (shortcut from the warehouse page). */
+export function PurchasesPage({ openNew = false, onOpened }: { openNew?: boolean; onOpened?: () => void } = {}) {
   const { t, lang } = useI18n();
   const { can, me, currentBranchId } = useAuth();
   const queryClient = useQueryClient();
@@ -123,6 +124,12 @@ export function PurchasesPage() {
   });
 
   const [purchaseDialog, setPurchaseDialog] = useState(false);
+  useEffect(() => {
+    if (openNew && canCreate && currentBranchId) {
+      setPurchaseDialog(true);
+      onOpened?.();
+    }
+  }, [openNew, canCreate, currentBranchId, onOpened]);
   const [supplierId, setSupplierId] = useState("");
   const [invoiceNumber, setInvoiceNumber] = useState("");
   const [purchaseDate, setPurchaseDate] = useState(() => businessToday());

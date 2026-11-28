@@ -26,11 +26,11 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { Switch } from "@/components/ui/switch";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
 import { formatMoney, friendlyError } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
+import { isQrMenuCandidate, normalizeName, sellableAtCashier } from "@/lib/menu-names";
 import { useProductImageUrls } from "@/lib/product-images";
 import { ProductStudioDialog, type StudioProduct } from "@/components/menu/ProductStudioDialog";
 
@@ -75,7 +75,7 @@ function MenuPage() {
       const { data, error } = await supabase
         .from("products")
         .select(
-          "id, name, name_ar, base_price, image_url, is_available, is_active, show_on_public_menu, category_id, categories(name, name_ar), product_sizes(id, name, name_ar, price_delta)",
+          "id, name, name_ar, base_price, image_url, is_available, is_active, track_stock, show_on_public_menu, category_id, categories(name, name_ar), product_sizes(id, name, name_ar, price_delta)",
         )
         .eq("is_active", true)
         .order("display_order");
@@ -101,28 +101,26 @@ function MenuPage() {
   });
   const hasRecipe = (id: string) => recipeLinks.data?.has(id) ?? false;
 
-  const togglePublicMenu = useMutation({
-    mutationFn: async (product: { id: string; show_on_public_menu: boolean }) => {
-      const next = !product.show_on_public_menu;
-      const { error } = await supabase
-        .from("products")
-        .update({ show_on_public_menu: next })
-        .eq("id", product.id);
+  // Every active cashier product is on the QR menu: under its own entry when the QR list has the name
+  // (it then takes this price), otherwise added automatically under its section.
+  const qrNames = useQuery({
+    queryKey: ["qr-menu-names"],
+    queryFn: async () => {
+      const { data, error } = await supabase.from("soft_opening_items").select("name_ar").eq("is_active", true);
       if (error) throw error;
-      await supabase.rpc("log_audit", {
-        _action: next ? "product.show_on_public_menu" : "product.hide_from_public_menu",
-        _module: "products",
-        _entity_type: "products",
-        _entity_id: product.id,
-      });
+      return new Set((data ?? []).map((row) => normalizeName(String(row.name_ar))));
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["products"] });
-      queryClient.invalidateQueries({ queryKey: ["public-menu"] });
-      toast.success(tr("تم تحديث الظهور في منيو الزبون.", "Public menu visibility updated."));
-    },
-    onError: (error) => toast.error(friendlyError(error, lang)),
   });
+  const sellable = (p: { id: string; track_stock?: boolean | null }) => sellableAtCashier(p, hasRecipe(p.id));
+  const onQrMenu = (p: {
+    id: string;
+    name_ar: string | null;
+    name: string;
+    base_price: number | string;
+    track_stock?: boolean | null;
+  }) =>
+    (qrNames.data?.has(normalizeName(p.name_ar || p.name)) ?? false) || (isQrMenuCandidate(p) && sellable(p));
+
 
   const imageUrls = useProductImageUrls((products.data ?? []).map((p) => p.image_url));
   const imageOf = (path: string | null) => (path ? (imageUrls.data?.get(path) ?? null) : null);
@@ -242,7 +240,7 @@ function MenuPage() {
             {
               icon: "🌐",
               label: tr("المعروض في منيو الـ QR", "Visible on QR menu"),
-              value: (products.data ?? []).filter((p) => p.show_on_public_menu).length,
+              value: (products.data ?? []).filter(onQrMenu).length,
               tone: "text-emerald-600 dark:text-emerald-400",
             },
           ].map((metric) => (
@@ -271,7 +269,7 @@ function MenuPage() {
                   {canViewCost && <TableHead>{t("menu.cost")}</TableHead>}
                   <TableHead>{t("menu.sizes")}</TableHead>
                   <TableHead>{tr("حالة الوصفة", "Recipe status")}</TableHead>
-                  <TableHead>{tr("الظهور للزبون", "Public visibility")}</TableHead>
+                  <TableHead>{tr("منيو الـ QR", "QR menu")}</TableHead>
                   <TableHead>{t("common.status")}</TableHead>
                   {canEdit && <TableHead>{t("common.actions")}</TableHead>}
                 </TableRow>
@@ -319,6 +317,7 @@ function MenuPage() {
                               base_price: product.base_price,
                               category_id: product.category_id,
                               image_url: product.image_url,
+                              track_stock: product.track_stock,
                             });
                             setStudioOpen(true);
                           }}
@@ -327,31 +326,18 @@ function MenuPage() {
                           {tr("بلا وصفة ❌", "No recipe ❌")}
                         </button>
                       )}
+                      {!sellable(product) && (
+                        <div className="mt-1 text-xs text-rose-600 dark:text-rose-400">
+                          {tr("مش هيتباع في الكاشير", "Can't be sold at the cashier")}
+                        </div>
+                      )}
                     </TableCell>
                     <TableCell>
-                      <span
-                        title={
-                          !hasRecipe(product.id)
-                            ? tr(
-                                "لا يمكن عرض هذا المنتج للزبون قبل إضافة وصفة مخزنية له",
-                                "This product cannot be shown to guests before adding a stock recipe",
-                              )
-                            : undefined
-                        }
-                        className="inline-flex"
-                      >
-                        <Switch
-                          checked={product.show_on_public_menu && hasRecipe(product.id)}
-                          disabled={!isSuperAdmin || !hasRecipe(product.id)}
-                          aria-label={tr("الظهور للزبون", "Public visibility")}
-                          onCheckedChange={() =>
-                            togglePublicMenu.mutate({
-                              id: product.id,
-                              show_on_public_menu: product.show_on_public_menu,
-                            })
-                          }
-                        />
-                      </span>
+                      {onQrMenu(product) ? (
+                        <Badge variant="secondary">{tr("في منيو الـ QR", "On QR menu")}</Badge>
+                      ) : (
+                        <span className="text-xs text-muted-foreground">{tr("مش في المنيو", "Not listed")}</span>
+                      )}
                     </TableCell>
                     <TableCell>
                       <Badge variant={product.is_available ? "secondary" : "outline"}>
@@ -371,6 +357,7 @@ function MenuPage() {
                               base_price: product.base_price,
                               category_id: product.category_id,
                               image_url: product.image_url,
+                              track_stock: product.track_stock,
                             });
                             setStudioOpen(true);
                           }}

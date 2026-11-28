@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { AlertTriangle, ArrowLeftRight, Check, X } from "lucide-react";
 import { toast } from "sonner";
+import { Link } from "@tanstack/react-router";
 
 import { NoPermission, PageHeader } from "@/components/layout/AppShell";
 import { Badge } from "@/components/ui/badge";
@@ -221,6 +222,15 @@ export function WarehousePage() {
       <PageHeader
         title="المخزن الكبير ومخزن الكافيه"
         description="البضاعة بتتخزن في المخزن الكبير، والبيع بيخصم من مخزن الكافيه (البار). حوّل للكافيه كل يوم بزرار «اقترح الكميات»."
+        action={
+          can("purchases.create") ? (
+            <Button asChild variant="outline">
+              <Link to="/purchases" search={{ tab: "purchases", new: 1 }}>
+                سجّل فاتورة شراء
+              </Link>
+            </Button>
+          ) : undefined
+        }
       />
       <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
         <span>الفرق بين المخزن والبار؟</span>

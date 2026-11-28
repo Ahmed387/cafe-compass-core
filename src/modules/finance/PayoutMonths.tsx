@@ -109,13 +109,15 @@ export function PayoutMonths({
                 <Button
                   size="sm"
                   variant="outline"
-                  className="mt-2 w-full"
+                  className={cn("mt-2 w-full", m.current && "border-dashed text-muted-foreground")}
                   onClick={() => {
                     const r = nextPayoutRange([m], businessToday(), payouts);
                     if (r) onPay(r);
                   }}
                 >
-                  {ar ? `وزّع ${label(m.month)}` : `Pay out ${label(m.month)}`}
+                  {m.current
+                    ? ar ? `وزّع ${label(m.month)} (قبل ما يخلص)` : `Pay out ${label(m.month)} (early)`
+                    : ar ? `وزّع ${label(m.month)}` : `Pay out ${label(m.month)}`}
                 </Button>
               )}
             </div>

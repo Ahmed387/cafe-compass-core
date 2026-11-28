@@ -17,5 +17,5 @@ export const Route = createFileRoute("/_authenticated/governance")({
 });
 
 function GovernancehubLanding() {
-  return <HubLanding hubId="governance" />;
+  return <HubLanding hubId="settings" />;
 }
