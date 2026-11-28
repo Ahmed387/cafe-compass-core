@@ -1,6 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { AlertTriangle } from "lucide-react";
+import { useState } from "react";
+
+import { Button } from "@/components/ui/button";
 
 import { supabase } from "@/integrations/supabase/client";
 
@@ -32,27 +35,47 @@ export function useBarLowStock(branchId: string | null | undefined) {
   return { items, byProduct };
 }
 
-export function BarLowStockAlert({ items, showLink }: { items: BarLowItem[]; showLink?: boolean }) {
+/** One line instead of a wall of chips: the count, a peek at the list, and the way to fix it. */
+export function BarLowStockAlert({
+  items,
+  showLink,
+  onReceive,
+}: {
+  items: BarLowItem[];
+  showLink?: boolean;
+  /** When given, the main action opens "receive at the bar" in place instead of linking away. */
+  onReceive?: () => void;
+}) {
+  const [open, setOpen] = useState(false);
   if (items.length === 0) return null;
   return (
-    <div dir="rtl" className="mb-4 rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm">
+    <div dir="rtl" className="mb-4 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="flex items-center gap-2 font-semibold text-destructive">
-          <AlertTriangle className="h-4 w-4" /> خامات البار تحت حد إعادة الطلب ({items.length})
-        </p>
-        {showLink && (
-          <Link to="/warehouse" className="text-xs font-medium text-primary underline">
-            اطلب من المخزن الرئيسي
-          </Link>
+        <button type="button" className="flex items-center gap-2 font-semibold text-destructive" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
+          <AlertTriangle className="h-4 w-4" /> {items.length} خامة ناقصة في البار
+          <span className="text-xs font-normal text-muted-foreground underline">{open ? "اخفي" : "اعرض"}</span>
+        </button>
+        {onReceive ? (
+          <Button size="sm" variant="outline" onClick={onReceive}>
+            استلم من المخزن
+          </Button>
+        ) : (
+          showLink && (
+            <Link to="/warehouse" className="text-xs font-medium text-primary underline">
+              اطلب من المخزن الرئيسي
+            </Link>
+          )
         )}
       </div>
-      <div className="mt-2 flex flex-wrap gap-2">
-        {items.map((i) => (
-          <span key={i.item_id} className="rounded-full border border-destructive/40 bg-background px-2 py-0.5 text-xs">
-            {i.name}: {Number(i.bar_qty)} / {Number(i.bar_min)} {i.unit}
-          </span>
-        ))}
-      </div>
+      {open && (
+        <div className="mt-2 flex flex-wrap gap-2">
+          {items.map((i) => (
+            <span key={i.item_id} className="rounded-full border border-destructive/40 bg-background px-2 py-0.5 text-xs">
+              {i.name}: {Number(i.bar_qty)} / {Number(i.bar_min)} {i.unit}
+            </span>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

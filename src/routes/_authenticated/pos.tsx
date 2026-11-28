@@ -4,7 +4,7 @@ import { InfoTip } from "@/components/shared/InfoTip";
 import { ShiftPaymentBreakdown } from "@/modules/operations/ShiftLedgerKpis";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { Banknote, Calculator, CircleAlert, Coins, Minus, Plus, Printer, ReceiptText, Search, ShieldCheck, ShoppingCart, TicketPercent, UserPlus, Users, Wallet, X } from "lucide-react";
+import { Banknote, Calculator, CircleAlert, Coins, Minus, PackageOpen, Plus, Printer, ReceiptText, Search, ShieldCheck, ShoppingCart, TicketPercent, UserPlus, Users, Wallet, X } from "lucide-react";
 
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -62,6 +62,7 @@ import { addTender, singleTender, summarizePayments, toServerPayments, type Tend
 import { toggleExtraOnOneUnit } from "@/modules/operations/cart-extras";
 import { SoldOutToggle } from "@/modules/operations/SoldOutToggle";
 import { BarLowStockAlert, LowStockCardBadge, useBarLowStock } from "@/modules/supply/bar-low-stock";
+import { BarReceiveDialog } from "@/modules/supply/BarReceiveDialog";
 import { splitRefundStats } from "@/core/finance/cancellations";
 import {
   ShiftExpenseDialog,
@@ -1430,6 +1431,7 @@ function PosPage() {
   });
 
   const barLow = useBarLowStock(currentBranchId);
+  const [barReceiveOpen, setBarReceiveOpen] = useState(false);
   if (!canUse) return <NoPermission message={t("common.noAccess")} />;
 
   return (
@@ -1455,8 +1457,19 @@ function PosPage() {
                 </Badge>
                 <InfoTip title="الوردية">الوردية هي فترة شغلك على الكاشير. بتفتحها في الأول وتكتب الفلوس اللي في الدرج، وكل البيع بيتسجل عليها. وفي الآخر تقفلها وتعدّ الدرج، والسيستم يقولك لو فيه عجز أو زيادة.</InfoTip>
               </span>
+              {(can("expenses.create") || isSuperAdmin) && (
+                <Button className="font-semibold" variant="secondary" onClick={() => setExpenseOpen(true)}>
+                  <Wallet className="size-4" />
+                  {lang === "ar" ? "مصروف من الدرج" : "Drawer expense"}
+                </Button>
+              )}
+              <Button variant="outline" onClick={() => setBarReceiveOpen(true)}>
+                <PackageOpen className="size-4" />
+                {lang === "ar" ? "استلام البار" : "Receive at bar"}
+              </Button>
               <Button
-                variant="destructive"
+                variant="outline"
+                className="border-destructive/40 text-destructive hover:bg-destructive/10"
                 disabled={cart.length === 0 || emergencyBypass.isPending}
                 onClick={() => emergencyBypass.mutate()}
               >
@@ -1467,12 +1480,6 @@ function PosPage() {
                 <Users className="size-4" />
                 {lang === "ar" ? "تعديل طاقم الوردية" : "Edit shift staff"}
               </Button>
-              {(can("expenses.create") || isSuperAdmin) && (
-                <Button variant="outline" onClick={() => setExpenseOpen(true)}>
-                  <Wallet className="size-4" />
-                  {lang === "ar" ? "مصروف من الدرج" : "Drawer expense"}
-                </Button>
-              )}
               {can("shifts.close") && (
                 <Button
                   variant="outline"
@@ -1496,7 +1503,12 @@ function PosPage() {
           )
         }
       />
-      <BarLowStockAlert items={barLow.items} showLink={can("inventory.view") || isSuperAdmin} />
+      <BarLowStockAlert
+        items={barLow.items}
+        showLink={can("inventory.view") || isSuperAdmin}
+        onReceive={() => setBarReceiveOpen(true)}
+      />
+      <BarReceiveDialog open={barReceiveOpen} onOpenChange={setBarReceiveOpen} />
 
 
       {shift.data && currentBranchId && (
@@ -1888,7 +1900,7 @@ function PosPage() {
             <CardContent className="flex min-h-0 flex-1 flex-col p-0">
               <div className="shrink-0 border-b px-2 py-1.5">
                 <Label className="mb-1 block text-[10px] text-muted-foreground">
-                  {lang === "ar" ? "اسم الزبون (إلزامي)" : "Customer name (required)"}
+                  {lang === "ar" ? "اسم الزبون (اختياري)" : "Customer name (optional)"}
                 </Label>
                 {!customerToolsOpen && (customer || customerName.trim()) ? (
                   <div className="flex h-8 items-center justify-between gap-1 rounded-md bg-secondary/60 px-2 text-xs">
@@ -2347,7 +2359,6 @@ function PosPage() {
                     cart.length === 0 ||
                     !can("pos.create_order") ||
                     startPayment.isPending ||
-                    (!customerName.trim() && !customer && !partnerId) ||
                     tableMissing
                   }
 
@@ -2355,13 +2366,6 @@ function PosPage() {
                 >
                   {lang === "ar" ? "الدفع والتسديد" : "Pay & settle"}
                 </Button>
-                {!customerName.trim() && !customer && !partnerId && cart.length > 0 && (
-                  <p className="text-center text-xs font-medium text-destructive">
-                    {lang === "ar"
-                      ? "اكتب اسم الزبون قبل الدفع"
-                      : "Enter the customer name before paying"}
-                  </p>
-                )}
                 {tableMissing && cart.length > 0 && (
                   <p className="text-center text-xs font-medium text-destructive">
                     {lang === "ar" ? "اكتب رقم الترابيزة قبل الدفع" : "Enter the table number before paying"}

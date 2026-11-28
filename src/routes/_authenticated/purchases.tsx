@@ -26,13 +26,15 @@ export const Route = createFileRoute("/_authenticated/purchases")({
     ],
   }),
   validateSearch: (search) =>
-    z.object({ tab: z.enum(["purchases", "suppliers", "returns"]).optional() }).parse(search),
+    z
+      .object({ tab: z.enum(["purchases", "suppliers", "returns"]).optional(), new: z.coerce.number().optional() })
+      .parse(search),
   component: PurchasesHub,
 });
 
 function PurchasesHub() {
   const { t, lang } = useI18n();
-  const { tab } = Route.useSearch();
+  const { tab, new: openNew } = Route.useSearch();
   const navigate = Route.useNavigate();
   return (
     <Tabs
@@ -48,7 +50,10 @@ function PurchasesHub() {
         </TabsTrigger>
       </TabsList>
       <TabsContent value="purchases" className="mt-4">
-        <PurchasesPage />
+        <PurchasesPage
+          openNew={openNew === 1}
+          onOpened={() => navigate({ search: { tab: "purchases" }, replace: true })}
+        />
       </TabsContent>
       <TabsContent value="suppliers" className="mt-4">
         <SuppliersPage />
