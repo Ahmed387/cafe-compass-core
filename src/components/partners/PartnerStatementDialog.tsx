@@ -241,7 +241,7 @@ export function PartnerStatementDialog({
         {partner && <PartnerDividendsPanel partnerId={partner.id} />}
         {partner && <PartnerAdvancesPanel partnerId={partner.id} />}
 
-        {can("users.edit") && partner?.user_id && (
+        {can("users.update") && partner?.user_id && (
           <div className="grid gap-3 rounded-lg border border-border bg-card p-3">
             <p className="text-sm font-semibold">{t("partners.access")}</p>
             <div className="flex flex-wrap gap-3">
