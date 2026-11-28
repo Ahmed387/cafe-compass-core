@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { TypedConfirmDialog } from "@/components/shared/TypedConfirmDialog";
 import { createFileRoute } from "@tanstack/react-router";
 import { Coins, Gift, Plus, RotateCcw, Save, Target, Trash2, UserPlus, Wallet } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -342,7 +343,11 @@ function CashbackRuleCard({ config, lang, money, walletTotal, onSaved }: {
         </p>
       </div>
 
-      <div className="mt-3 space-y-2 border-t pt-3">
+      <details className="mt-3 border-t pt-3">
+        <summary className="cursor-pointer text-xs font-semibold text-destructive">
+          {ar ? "أدوات متقدمة: تصفير لكل العملاء" : "Advanced: reset for every customer"}
+        </summary>
+        <div className="mt-2 space-y-2">
         <div className="flex flex-wrap items-center gap-2">
           <ResetCashbackButton lang={lang} onDone={onSaved} />
           <span className="text-xs text-muted-foreground">
@@ -355,22 +360,18 @@ function CashbackRuleCard({ config, lang, money, walletTotal, onSaved }: {
             {ar ? "بيخلي رصيد كل المحافظ صفر. كل خصم بيتسجل في حركات العميل باسمك، ومفيش حاجة بتتمسح." : "Sets every wallet to zero. Each deduction is logged in the customer's history under your name; nothing is deleted."}
           </span>
         </div>
-      </div>
+        </div>
+      </details>
     </section>
   );
 }
 
-/** Zero every customer wallet (Super Admin). Two taps, no browser dialog. */
+/** Zero every customer wallet (Super Admin). Needs a typed confirmation because it touches every customer. */
 function ZeroWalletsButton({ lang, total, money, onDone }: {
   lang: "ar" | "en"; total: number; money: (v: number) => string; onDone: () => void;
 }) {
   const ar = lang === "ar";
-  const [armed, setArmed] = useState(false);
-  useEffect(() => {
-    if (!armed) return;
-    const timer = setTimeout(() => setArmed(false), 5000);
-    return () => clearTimeout(timer);
-  }, [armed]);
+  const [open, setOpen] = useState(false);
   const zero = useMutation({
     mutationFn: async () => {
       const { data, error } = await supabase.rpc("reset_all_wallets" as never, {
@@ -381,20 +382,29 @@ function ZeroWalletsButton({ lang, total, money, onDone }: {
       return { customers: Number(v.customers ?? 0), total: Number(v.total ?? 0) };
     },
     onSuccess: (r) => {
-      setArmed(false);
+      setOpen(false);
       toast.success(ar ? `اتصفّرت ${r.customers} محفظة (${money(r.total)})` : `${r.customers} wallets zeroed (${money(r.total)})`);
       onDone();
     },
     onError: (e) => toast.error(friendlyError(e, lang)),
   });
   return (
-    <Button size="sm" variant={armed ? "destructive" : "outline"} disabled={zero.isPending || total <= 0}
-      onClick={() => (armed ? zero.mutate() : setArmed(true))}>
-      <Wallet className="me-1 size-4" />
-      {armed
-        ? ar ? `متأكد؟ صفّر ${money(total)}` : `Sure? Zero ${money(total)}`
-        : ar ? "صفّر كل المحافظ" : "Zero all wallets"}
-    </Button>
+    <>
+      <Button size="sm" variant="outline" className="text-destructive" disabled={zero.isPending || total <= 0} onClick={() => setOpen(true)}>
+        <Wallet className="me-1 size-4" />
+        {ar ? "صفّر كل المحافظ" : "Zero all wallets"}
+      </Button>
+      <TypedConfirmDialog
+        open={open}
+        onOpenChange={setOpen}
+        title={ar ? "تصفير كل المحافظ؟" : "Zero every wallet?"}
+        description={ar ? `هيتخصم ${money(total)} من محافظ كل العملاء. كل خصم بيتسجل في حركات العميل.` : `${money(total)} will be deducted from every customer's wallet. Each deduction is logged.`}
+        word={ar ? "صفّر" : "ZERO"}
+        confirmLabel={ar ? "صفّر المحافظ" : "Zero wallets"}
+        pending={zero.isPending}
+        onConfirm={() => zero.mutate()}
+      />
+    </>
   );
 }
 
@@ -402,6 +412,7 @@ function ZeroWalletsButton({ lang, total, money, onDone }: {
 function ResetCashbackButton({ customerId, lang, onDone }: { customerId?: string; lang: "ar" | "en"; onDone: () => void }) {
   const ar = lang === "ar";
   const [armed, setArmed] = useState(false);
+  const [allOpen, setAllOpen] = useState(false);
   useEffect(() => {
     if (!armed) return;
     const timer = setTimeout(() => setArmed(false), 5000);
@@ -415,6 +426,7 @@ function ResetCashbackButton({ customerId, lang, onDone }: { customerId?: string
     },
     onSuccess: (n) => {
       setArmed(false);
+      setAllOpen(false);
       toast.success(ar ? `اتصفّر التارجت (${n} عميل)` : `Target restarted (${n} customers)`);
       onDone();
     },
@@ -423,6 +435,25 @@ function ResetCashbackButton({ customerId, lang, onDone }: { customerId?: string
   const label = customerId
     ? armed ? (ar ? "متأكد؟ صفّر" : "Sure? Reset") : (ar ? "صفّر التارجت" : "Reset target")
     : armed ? (ar ? "متأكد؟ صفّر للكل" : "Sure? Reset all") : (ar ? "صفّر التارجت لكل العملاء" : "Reset target for everyone");
+  if (!customerId) {
+    return (
+      <>
+        <Button size="sm" variant="outline" className="text-destructive" disabled={reset.isPending} onClick={() => setAllOpen(true)}>
+          <RotateCcw className="me-1 size-4" />{ar ? "صفّر التارجت لكل العملاء" : "Reset target for everyone"}
+        </Button>
+        <TypedConfirmDialog
+          open={allOpen}
+          onOpenChange={setAllOpen}
+          title={ar ? "تصفير التارجت لكل العملاء؟" : "Reset everyone's target?"}
+          description={ar ? "مشتريات كل العملاء هترجع للصفر ويبدأوا من المستوى الأول. فلوس المحافظ زي ما هي." : "Everyone's spend restarts at zero and level 1. Wallet money stays."}
+          word={ar ? "صفّر" : "RESET"}
+          confirmLabel={ar ? "صفّر للكل" : "Reset all"}
+          pending={reset.isPending}
+          onConfirm={() => reset.mutate()}
+        />
+      </>
+    );
+  }
   return (
     <Button size="sm" variant={armed ? "destructive" : "outline"} disabled={reset.isPending}
       onClick={() => (armed ? reset.mutate() : setArmed(true))}>

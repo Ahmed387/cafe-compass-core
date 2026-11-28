@@ -164,9 +164,29 @@ function SettingsPage() {
       <PaymentMethodsCard readOnly={readOnly} />
       <ReserveCard readOnly={readOnly} />
       <BackupsPanel />
-      <TestShiftResetPanel />
-      <SystemSimulationPanel />
-      <DangerZonePanel />
+      {me?.roleNames.includes("Super Admin") && (
+        <details className="group mt-8 rounded-2xl border border-destructive/30 bg-destructive/[0.03]">
+          <summary className="flex cursor-pointer list-none items-center justify-between gap-3 p-4 [&::-webkit-details-marker]:hidden">
+            <span>
+              <span className="block text-sm font-semibold text-destructive">
+                {lang === "ar" ? "٤. أدوات متقدمة (مسح بيانات)" : "4. Advanced tools (data wipes)"}
+              </span>
+              <span className="block text-xs text-muted-foreground">
+                {lang === "ar"
+                  ? "حذف وردية تجريبية، وتهيئة التشغيل، وتصفير التشغيل. كلها بتمسح بيانات ومش بتترجع."
+                  : "Delete a test shift, go-live reset, operational reset. All of them wipe data for good."}
+              </span>
+            </span>
+            <span className="text-xs font-medium text-muted-foreground group-open:hidden">{lang === "ar" ? "افتح" : "Open"}</span>
+            <span className="hidden text-xs font-medium text-muted-foreground group-open:inline">{lang === "ar" ? "اقفل" : "Close"}</span>
+          </summary>
+          <div className="space-y-4 border-t border-destructive/20 p-4">
+            <TestShiftResetPanel />
+            <SystemSimulationPanel />
+            <DangerZonePanel />
+          </div>
+        </details>
+      )}
     </div>
   );
 }

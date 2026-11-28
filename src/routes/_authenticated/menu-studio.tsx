@@ -26,11 +26,11 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { Switch } from "@/components/ui/switch";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
 import { formatMoney, friendlyError } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
+import { normalizeName } from "@/lib/menu-names";
 import { useProductImageUrls } from "@/lib/product-images";
 import { ProductStudioDialog, type StudioProduct } from "@/components/menu/ProductStudioDialog";
 
@@ -101,28 +101,18 @@ function MenuPage() {
   });
   const hasRecipe = (id: string) => recipeLinks.data?.has(id) ?? false;
 
-  const togglePublicMenu = useMutation({
-    mutationFn: async (product: { id: string; show_on_public_menu: boolean }) => {
-      const next = !product.show_on_public_menu;
-      const { error } = await supabase
-        .from("products")
-        .update({ show_on_public_menu: next })
-        .eq("id", product.id);
+  // The QR menu has its own list; a product shows there when the names match (it then takes this price).
+  const qrNames = useQuery({
+    queryKey: ["qr-menu-names"],
+    queryFn: async () => {
+      const { data, error } = await supabase.from("soft_opening_items").select("name_ar").eq("is_active", true);
       if (error) throw error;
-      await supabase.rpc("log_audit", {
-        _action: next ? "product.show_on_public_menu" : "product.hide_from_public_menu",
-        _module: "products",
-        _entity_type: "products",
-        _entity_id: product.id,
-      });
+      return new Set((data ?? []).map((row) => normalizeName(String(row.name_ar))));
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["products"] });
-      queryClient.invalidateQueries({ queryKey: ["public-menu"] });
-      toast.success(tr("تم تحديث الظهور في منيو الزبون.", "Public menu visibility updated."));
-    },
-    onError: (error) => toast.error(friendlyError(error, lang)),
   });
+  const onQrMenu = (p: { name_ar: string | null; name: string }) =>
+    qrNames.data?.has(normalizeName(p.name_ar || p.name)) ?? false;
+
 
   const imageUrls = useProductImageUrls((products.data ?? []).map((p) => p.image_url));
   const imageOf = (path: string | null) => (path ? (imageUrls.data?.get(path) ?? null) : null);
@@ -242,7 +232,7 @@ function MenuPage() {
             {
               icon: "🌐",
               label: tr("المعروض في منيو الـ QR", "Visible on QR menu"),
-              value: (products.data ?? []).filter((p) => p.show_on_public_menu).length,
+              value: (products.data ?? []).filter(onQrMenu).length,
               tone: "text-emerald-600 dark:text-emerald-400",
             },
           ].map((metric) => (
@@ -271,7 +261,7 @@ function MenuPage() {
                   {canViewCost && <TableHead>{t("menu.cost")}</TableHead>}
                   <TableHead>{t("menu.sizes")}</TableHead>
                   <TableHead>{tr("حالة الوصفة", "Recipe status")}</TableHead>
-                  <TableHead>{tr("الظهور للزبون", "Public visibility")}</TableHead>
+                  <TableHead>{tr("منيو الـ QR", "QR menu")}</TableHead>
                   <TableHead>{t("common.status")}</TableHead>
                   {canEdit && <TableHead>{t("common.actions")}</TableHead>}
                 </TableRow>
@@ -329,29 +319,11 @@ function MenuPage() {
                       )}
                     </TableCell>
                     <TableCell>
-                      <span
-                        title={
-                          !hasRecipe(product.id)
-                            ? tr(
-                                "لا يمكن عرض هذا المنتج للزبون قبل إضافة وصفة مخزنية له",
-                                "This product cannot be shown to guests before adding a stock recipe",
-                              )
-                            : undefined
-                        }
-                        className="inline-flex"
-                      >
-                        <Switch
-                          checked={product.show_on_public_menu && hasRecipe(product.id)}
-                          disabled={!isSuperAdmin || !hasRecipe(product.id)}
-                          aria-label={tr("الظهور للزبون", "Public visibility")}
-                          onCheckedChange={() =>
-                            togglePublicMenu.mutate({
-                              id: product.id,
-                              show_on_public_menu: product.show_on_public_menu,
-                            })
-                          }
-                        />
-                      </span>
+                      {onQrMenu(product) ? (
+                        <Badge variant="secondary">{tr("في منيو الـ QR", "On QR menu")}</Badge>
+                      ) : (
+                        <span className="text-xs text-muted-foreground">{tr("مش في المنيو", "Not listed")}</span>
+                      )}
                     </TableCell>
                     <TableCell>
                       <Badge variant={product.is_available ? "secondary" : "outline"}>

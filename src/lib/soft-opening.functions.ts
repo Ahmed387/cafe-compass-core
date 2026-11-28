@@ -1,6 +1,8 @@
 import { createServerFn } from "@tanstack/react-start";
 import { createClient } from "@supabase/supabase-js";
 
+import { normalizeName } from "./menu-names";
+
 import type {
   ServeType,
   SoftOpeningAddon,
@@ -65,14 +67,18 @@ export const getSoftOpeningCatalog = createServerFn({ method: "GET" }).handler(
       variantsByItem.set(itemId, [...(variantsByItem.get(itemId) ?? []), variant]);
     }
 
+    const cashier = await cashierPricesByName();
+
     const itemsByCategory = new Map<string, SoftOpeningItem[]>();
     for (const row of (itemsResult.data ?? []) as ItemRow[]) {
+      const live = cashier.get(normalizeName(row.name_ar));
       const item: SoftOpeningItem = {
         ...row,
-        price: Number(row.price),
+        // One catalog: when the cashier has the same product, its price and availability win.
+        price: live ? live.price : Number(row.price),
         display_order: Number(row.display_order),
         serve_type: (row.serve_type as ServeType) ?? "none",
-        is_available: row.is_available !== false,
+        is_available: row.is_available !== false && live?.available !== false,
         variants: variantsByItem.get(row.id) ?? [],
         addons: addonsByItem.get(row.id) ?? [],
       };
@@ -86,6 +92,34 @@ export const getSoftOpeningCatalog = createServerFn({ method: "GET" }).handler(
     }));
   },
 );
+/**
+ * Active cashier products keyed by normalized Arabic name, read on the server only (products are not
+ * public). If the server key is missing or the read fails, the QR menu keeps its own prices.
+ */
+async function cashierPricesByName(): Promise<Map<string, { price: number; available: boolean }>> {
+  const out = new Map<string, { price: number; available: boolean }>();
+  try {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data, error } = await supabaseAdmin
+      .from("products")
+      .select("name_ar, base_price, is_available")
+      .eq("is_active", true);
+    if (error) throw error;
+    const ambiguous = new Set<string>();
+    for (const p of data ?? []) {
+      if (!p.name_ar) continue;
+      const key = normalizeName(p.name_ar);
+      if (out.has(key)) ambiguous.add(key);
+      out.set(key, { price: Number(p.base_price), available: p.is_available !== false });
+    }
+    // Two cashier products share this name (e.g. hot and iced): we can't tell which one the menu means.
+    for (const key of ambiguous) out.delete(key);
+  } catch (e) {
+    console.error("[menu] cashier prices unavailable, using menu prices", e);
+  }
+  return out;
+}
+
 export type MenuOffer = {
   id: string;
   title: string;
