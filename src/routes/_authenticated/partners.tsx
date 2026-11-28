@@ -103,6 +103,8 @@ function PartnersPage() {
   const [statementFor, setStatementFor] = useState<PartnerRow | null>(null);
   const [liquidationFor, setLiquidationFor] = useState<LiquidationPartner | null>(null);
   const [deleteFor, setDeleteFor] = useState<{ id: string; name: string } | null>(null);
+  // Pausing a partner's dividends changes who gets paid at the next payout: ask before doing it.
+  const [pauseFor, setPauseFor] = useState<{ id: string; name: string; paused: boolean } | null>(null);
 
   const { data } = useQuery({
     queryKey: ["partners"],
@@ -194,7 +196,10 @@ function PartnersPage() {
       const { error } = await supabase.rpc("set_partner_dividends_paused", { _partner_id: p.id, _paused: p.paused });
       if (error) throw error;
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["partners"] }),
+    onSuccess: () => {
+      setPauseFor(null);
+      return queryClient.invalidateQueries({ queryKey: ["partners"] });
+    },
     onError: (e) => toast.error(friendlyError(e, lang)),
   });
 
@@ -550,7 +555,7 @@ function PartnersPage() {
                                     className="h-8 w-8"
                                     aria-label={pauseLabel}
                                     disabled={togglePause.isPending}
-                                    onClick={() => togglePause.mutate({ id: partner.id, paused: !partner.dividends_paused })}
+                                    onClick={() => setPauseFor({ id: partner.id, name: partner.name, paused: !partner.dividends_paused })}
                                   >
                                     {partner.dividends_paused ? <PlayCircle /> : <PauseCircle />}
                                   </Button>
@@ -690,6 +695,39 @@ function PartnersPage() {
             <div className="space-y-2"><Label>{lang === "ar" ? "نسبة الأرباح %" : "Profit share %"}</Label><Input type="number" min="0" max="100" step="0.0001" value={editPartner?.share ?? ""} onChange={(event) => setEditPartner((current) => current ? { ...current, share: event.target.value } : current)} /><p className="text-xs text-muted-foreground">{lang === "ar" ? "اتركها فارغة لاستخدام النسبة المحسوبة من رأس المال." : "Leave blank to use the capital-derived share."}</p></div>
           </div>
           <DialogFooter><Button onClick={() => updatePartner.mutate()} disabled={!editPartner?.name.trim() || updatePartner.isPending}>{t("common.save")}</Button></DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={Boolean(pauseFor)} onOpenChange={(value) => !value && setPauseFor(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>
+              {pauseFor?.paused
+                ? lang === "ar" ? `إيقاف أرباح «${pauseFor?.name}»؟` : `Pause dividends for "${pauseFor?.name}"?`
+                : lang === "ar" ? `استئناف أرباح «${pauseFor?.name}»؟` : `Resume dividends for "${pauseFor?.name}"?`}
+            </DialogTitle>
+          </DialogHeader>
+          <p className="text-sm text-muted-foreground">
+            {pauseFor?.paused
+              ? lang === "ar"
+                ? "الشريك مش هياخد نصيب في أي توزيع أرباح لحد ما تستأنف. رأس ماله ونسبته زي ما هم."
+                : "The partner gets no share in any payout until you resume. Their capital and share stay the same."
+              : lang === "ar"
+                ? "الشريك هيرجع ياخد نصيبه من التوزيعات الجاية."
+                : "The partner takes their share again from the next payout."}
+          </p>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setPauseFor(null)}>
+              {lang === "ar" ? "إلغاء" : "Cancel"}
+            </Button>
+            <Button
+              variant={pauseFor?.paused ? "destructive" : "default"}
+              disabled={togglePause.isPending}
+              onClick={() => pauseFor && togglePause.mutate({ id: pauseFor.id, paused: pauseFor.paused })}
+            >
+              {pauseFor?.paused ? (lang === "ar" ? "أيوه، أوقف" : "Yes, pause") : lang === "ar" ? "أيوه، استأنف" : "Yes, resume"}
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
 
