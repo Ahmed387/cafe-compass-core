@@ -4,6 +4,7 @@ import { AlertTriangle } from "lucide-react";
 import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
+import { useI18n } from "@/lib/i18n";
 
 import { supabase } from "@/integrations/supabase/client";
 
@@ -44,25 +45,27 @@ export function BarLowStockAlert({
   items: BarLowItem[];
   showLink?: boolean;
   /** When given, the main action opens "receive at the bar" in place instead of linking away. */
-  onReceive?: () => void;
+  onReceive?: (() => void) | undefined;
 }) {
   const [open, setOpen] = useState(false);
+  const { lang } = useI18n();
+  const ar = lang === "ar";
   if (items.length === 0) return null;
   return (
-    <div dir="rtl" className="mb-4 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm">
+    <div className="mb-4 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <button type="button" className="flex items-center gap-2 font-semibold text-destructive" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
-          <AlertTriangle className="h-4 w-4" /> {items.length} خامة ناقصة في البار
-          <span className="text-xs font-normal text-muted-foreground underline">{open ? "اخفي" : "اعرض"}</span>
+          <AlertTriangle className="h-4 w-4" /> {ar ? `${items.length} خامة ناقصة في البار` : `${items.length} bar ingredients running low`}
+          <span className="text-xs font-normal text-muted-foreground underline">{open ? (ar ? "اخفي" : "Hide") : ar ? "اعرض" : "Show"}</span>
         </button>
         {onReceive ? (
           <Button size="sm" variant="outline" onClick={onReceive}>
-            استلم من المخزن
+            {ar ? "استلم من المخزن" : "Receive from store"}
           </Button>
         ) : (
           showLink && (
             <Link to="/warehouse" className="text-xs font-medium text-primary underline">
-              اطلب من المخزن الرئيسي
+              {ar ? "اطلب من المخزن الرئيسي" : "Request from main store"}
             </Link>
           )
         )}

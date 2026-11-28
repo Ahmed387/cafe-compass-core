@@ -199,6 +199,8 @@ function PosPage() {
   const tableMissing = orderType === "dine_in" && !tableNumber.trim();
   const [discount, setDiscount] = useState("");
   const [discountReason, setDiscountReason] = useState("");
+  // The server refuses a manual discount without a reason; say so before the payment dialog opens.
+  const discountReasonMissing = Number(discount) > 0 && !discountReason.trim();
   const [discountMode, setDiscountMode] = useState<"amount" | "percent">("amount");
   const [orderNote, setOrderNote] = useState("");
   const [customerName, setCustomerName] = useState("");
@@ -1528,7 +1530,8 @@ function PosPage() {
       <BarLowStockAlert
         items={barLow.items}
         showLink={can("inventory.view") || isSuperAdmin}
-        onReceive={() => setBarReceiveOpen(true)}
+        // With a shift open the shift bar already has "Receive at bar"; one button is enough.
+        onReceive={shift.data ? undefined : () => setBarReceiveOpen(true)}
       />
       <BarReceiveDialog open={barReceiveOpen} onOpenChange={setBarReceiveOpen} />
 
@@ -2381,7 +2384,8 @@ function PosPage() {
                     cart.length === 0 ||
                     !can("pos.create_order") ||
                     startPayment.isPending ||
-                    tableMissing
+                    tableMissing ||
+                    discountReasonMissing
                   }
 
                   onClick={() => startPayment.mutate()}
@@ -2391,6 +2395,11 @@ function PosPage() {
                 {tableMissing && cart.length > 0 && (
                   <p className="text-center text-xs font-medium text-destructive">
                     {lang === "ar" ? "اكتب رقم الترابيزة قبل الدفع" : "Enter the table number before paying"}
+                  </p>
+                )}
+                {discountReasonMissing && cart.length > 0 && (
+                  <p className="text-center text-xs font-medium text-destructive">
+                    {lang === "ar" ? "اكتب سبب الخصم قبل الدفع" : "Enter the discount reason before paying"}
                   </p>
                 )}
                 {lastOrder && (

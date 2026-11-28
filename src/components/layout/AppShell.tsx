@@ -96,7 +96,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   }
 
   const { hubs } = useHubAccess();
-  const currentPath = router.state.location.pathname;
+  // Subscribe to the URL so the highlighted section follows every navigation.
+  const currentPath = useRouterState({ select: (s) => s.location.pathname });
   const activeHubId = hubForPath(currentPath)?.id;
 
   // Module colours live on <html> so dialogs and popovers (portaled to <body>) match the page.
@@ -424,7 +425,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </header>
 
         <main
-          key={router.state.location.pathname}
+          key={currentPath}
           className="min-w-0 flex-1 animate-fade-in bg-gradient-mesh p-4 sm:p-6"
         >
           <HubTabs />
