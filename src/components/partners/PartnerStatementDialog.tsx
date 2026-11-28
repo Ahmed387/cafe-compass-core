@@ -173,7 +173,7 @@ export function PartnerStatementDialog({
                     {formatDate(row.transaction_date, lang)}
                   </TableCell>
                   <TableCell className="min-w-40 text-start">
-                    {row.description ?? ledgerTypeLabel(row.transaction_type, ar)}
+                    {row.description ?? row.transaction_type}
                   </TableCell>
                   <TableCell
                     className={`w-36 whitespace-nowrap text-end tabular-nums ${
@@ -280,24 +280,3 @@ export function PartnerStatementDialog({
     </Dialog>
   );
 }
-
-const LEDGER_TYPES: Record<string, { en: string; ar: string }> = {
-  capital_contribution: { en: "Capital contribution", ar: "مساهمة في رأس المال" },
-  loan: { en: "Loan to the café", ar: "سلفة للكافيه" },
-  loan_repayment: { en: "Loan repayment", ar: "سداد سلفة" },
-  profit_distribution: { en: "Profit share", ar: "نصيب من الأرباح" },
-  dividend: { en: "Profit share", ar: "نصيب من الأرباح" },
-  withdrawal: { en: "Withdrawal", ar: "سحب" },
-  partner_withdrawal: { en: "Withdrawal", ar: "سحب" },
-  tab_deduction: { en: "Partner tab deduction", ar: "خصم حساب الشريك" },
-  liquidation: { en: "Liquidation", ar: "تصفية" },
-  adjustment: { en: "Adjustment", ar: "تسوية" },
-};
-
-/** Ledger rows without a description show their type; never the raw database key. */
-function ledgerTypeLabel(type: string | null, ar: boolean) {
-  const hit = type ? LEDGER_TYPES[type] : undefined;
-  if (hit) return ar ? hit.ar : hit.en;
-  return (type ?? "").replace(/_/g, " ");
-}
-

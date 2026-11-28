@@ -44,7 +44,8 @@ function PurchasesHub() {
     >
       <TabsList>
         <TabsTrigger value="purchases">{t("nav.purchases")}</TabsTrigger>
-        <TabsTrigger value="suppliers">{t("nav.suppliers")}</TabsTrigger>
+        {/* The purchases tab has its own "Suppliers" list (add/edit); this one is balances and statements. */}
+        <TabsTrigger value="suppliers">{lang === "ar" ? "حسابات الموردين" : "Supplier accounts"}</TabsTrigger>
         <TabsTrigger value="returns">
           {lang === "ar" ? "مرتجعات الموردين" : "Supplier returns"}
         </TabsTrigger>

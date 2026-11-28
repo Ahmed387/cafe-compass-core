@@ -196,10 +196,7 @@ function PartnersPage() {
       const { error } = await supabase.rpc("set_partner_dividends_paused", { _partner_id: p.id, _paused: p.paused });
       if (error) throw error;
     },
-    onSuccess: () => {
-      setPauseFor(null);
-      return queryClient.invalidateQueries({ queryKey: ["partners"] });
-    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["partners"] }),
     onError: (e) => toast.error(friendlyError(e, lang)),
   });
 
@@ -710,8 +707,8 @@ function PartnersPage() {
           <p className="text-sm text-muted-foreground">
             {pauseFor?.paused
               ? lang === "ar"
-                ? "الشريك مش هياخد نصيب في أي توزيع أرباح لحد ما تستأنف. رأس ماله ونسبته زي ما هم."
-                : "The partner gets no share in any payout until you resume. Their capital and share stay the same."
+                ? "توزيع أرباح الشريك ده هيتوقف لحد ما تستأنفه. رأس ماله ونسبته زي ما هم."
+                : "This partner's dividends stop until you resume them. Their capital and share stay the same."
               : lang === "ar"
                 ? "الشريك هيرجع ياخد نصيبه من التوزيعات الجاية."
                 : "The partner takes their share again from the next payout."}
@@ -723,7 +720,10 @@ function PartnersPage() {
             <Button
               variant={pauseFor?.paused ? "destructive" : "default"}
               disabled={togglePause.isPending}
-              onClick={() => pauseFor && togglePause.mutate({ id: pauseFor.id, paused: pauseFor.paused })}
+              onClick={() =>
+                pauseFor &&
+                togglePause.mutate({ id: pauseFor.id, paused: pauseFor.paused }, { onSuccess: () => setPauseFor(null) })
+              }
             >
               {pauseFor?.paused ? (lang === "ar" ? "أيوه، أوقف" : "Yes, pause") : lang === "ar" ? "أيوه، استأنف" : "Yes, resume"}
             </Button>
