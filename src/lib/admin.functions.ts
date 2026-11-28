@@ -1,14 +1,61 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 
-import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { ROOT_ADMIN_EMAIL } from "@/lib/root-admin";
+import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import type { Database } from "@/integrations/supabase/types";
+import { ROOT_ADMIN_EMAIL } from "@/lib/root-admin";
+import { targetChangeBlocker } from "@/lib/user-admin-rules";
+
+type Db = SupabaseClient<Database>;
+
+// ID scans are photos or PDFs (the pickers accept image/* and PDF).
+// 20 MB of base64 is about 15 MB of file, enough for a phone photo.
 const fileInput = z.object({
-  name: z.string().min(1),
-  mime: z.string().min(1),
-  data: z.string().min(1), // base64, no data-url prefix
+  name: z.string().min(1).max(255),
+  mime: z
+    .string()
+    .min(1)
+    .refine(
+      (m) => /^image\//i.test(m) || m.toLowerCase() === "application/pdf",
+      "Only photos or PDF files",
+    ),
+  data: z.string().min(1).max(20_000_000, "File is too large"), // base64, no data-url prefix
 });
+
+async function isSuperAdminProfile(admin: Db, profileId: string): Promise<boolean> {
+  const { data, error } = await admin
+    .from("user_roles")
+    .select("role_id, roles!inner(key)")
+    .eq("user_id", profileId)
+    .eq("roles.key", "super_admin");
+  if (error) throw new Error(error.message);
+  return (data?.length ?? 0) > 0;
+}
+
+/**
+ * Refuses an action on the owner unless the owner does it, and on a Super Admin
+ * unless a Super Admin does it. Called before every change made with the service role,
+ * because the service role skips the database's own role guards.
+ */
+async function assertCanManageTarget(
+  supabase: Db,
+  admin: Db,
+  target: { id: string; email?: string | null },
+) {
+  const [{ data: actorIsRoot }, { data: actorIsSuper }] = await Promise.all([
+    supabase.rpc("is_root_admin"),
+    supabase.rpc("is_super_admin"),
+  ]);
+  const blocker = targetChangeBlocker({
+    actorIsRoot: Boolean(actorIsRoot),
+    actorIsSuper: Boolean(actorIsSuper),
+    targetIsRoot: (target.email ?? "").toLowerCase() === ROOT_ADMIN_EMAIL,
+    targetIsSuper: await isSuperAdminProfile(admin, target.id),
+  });
+  if (blocker) throw new Error(blocker);
+}
 
 const createUserInput = z.object({
   email: z.string().email(),
@@ -43,6 +90,34 @@ export const createCompanyUser = createServerFn({ method: "POST" })
 
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
+    if (data.email.trim().toLowerCase() === ROOT_ADMIN_EMAIL) {
+      throw new Error("This email belongs to the owner account");
+    }
+    const roleIds = [...new Set(data.role_ids)];
+    const branchIds = [...new Set(data.branch_ids)];
+    if (roleIds.length) {
+      const { data: roles, error: rolesError } = await supabaseAdmin
+        .from("roles")
+        .select("id, key")
+        .eq("company_id", actor.company_id)
+        .in("id", roleIds);
+      if (rolesError) throw new Error(rolesError.message);
+      if ((roles ?? []).length !== roleIds.length) throw new Error("Unknown role");
+      if ((roles ?? []).some((r) => r.key === "super_admin")) {
+        const { data: actorIsSuper } = await context.supabase.rpc("is_super_admin");
+        if (!actorIsSuper) throw new Error("Only a Super Admin can create another Super Admin");
+      }
+    }
+    if (branchIds.length) {
+      const { data: branches, error: branchesError } = await supabaseAdmin
+        .from("branches")
+        .select("id")
+        .eq("company_id", actor.company_id)
+        .in("id", branchIds);
+      if (branchesError) throw new Error(branchesError.message);
+      if ((branches ?? []).length !== branchIds.length) throw new Error("Unknown branch");
+    }
+
     const created = await supabaseAdmin.auth.admin.createUser({
       email: data.email,
       password: data.password,
@@ -73,19 +148,21 @@ export const createCompanyUser = createServerFn({ method: "POST" })
       throw new Error(profileError.message);
     }
 
-    if (data.role_ids.length) {
-      await supabaseAdmin
+    if (roleIds.length) {
+      const { error: rolesInsertError } = await supabaseAdmin
         .from("user_roles")
-        .insert(data.role_ids.map((role_id) => ({ user_id: profile.id, role_id })));
+        .insert(roleIds.map((role_id) => ({ user_id: profile.id, role_id })));
+      if (rolesInsertError) throw new Error(rolesInsertError.message);
     }
-    if (data.branch_ids.length) {
-      await supabaseAdmin.from("user_branches").insert(
-        data.branch_ids.map((branch_id, index) => ({
+    if (branchIds.length) {
+      const { error: branchesInsertError } = await supabaseAdmin.from("user_branches").insert(
+        branchIds.map((branch_id, index) => ({
           user_id: profile.id,
           branch_id,
           is_default: index === 0,
         })),
       );
+      if (branchesInsertError) throw new Error(branchesInsertError.message);
     }
 
     // Mandatory ID card attachments (front + back).
@@ -230,11 +307,12 @@ export const setUserActive = createServerFn({ method: "POST" })
 
     const { data: target } = await supabaseAdmin
       .from("user_profiles")
-      .select("id, company_id, is_active, auth_user_id")
+      .select("id, company_id, is_active, auth_user_id, email")
       .eq("id", data.user_id)
       .maybeSingle();
     if (!target || target.company_id !== actor.company_id) throw new Error("not found");
     if (target.auth_user_id === context.userId) throw new Error("cannot disable your own account");
+    await assertCanManageTarget(context.supabase, supabaseAdmin, target);
 
     const { error } = await supabaseAdmin
       .from("user_profiles")
@@ -366,7 +444,7 @@ export const deleteCompanyUser = createServerFn({ method: "POST" })
     return { ok: true, mode: r.mode };
   });
 
-/** Sets a new login password for a teammate; requires the users.edit permission. */
+/** Sets a new login password for a teammate; requires the users.update permission. */
 export const setUserPassword = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((data: unknown) =>
@@ -374,7 +452,7 @@ export const setUserPassword = createServerFn({ method: "POST" })
   )
   .handler(async ({ data, context }) => {
     const { data: allowed } = await context.supabase.rpc("has_permission", {
-      _key: "users.edit",
+      _key: "users.update",
     });
     if (!allowed) throw new Error("not authorized");
 
@@ -389,11 +467,12 @@ export const setUserPassword = createServerFn({ method: "POST" })
 
     const { data: target } = await supabaseAdmin
       .from("user_profiles")
-      .select("id, company_id, auth_user_id")
+      .select("id, company_id, auth_user_id, email")
       .eq("id", data.user_id)
       .maybeSingle();
     if (!target || target.company_id !== actor.company_id) throw new Error("not found");
     if (!target.auth_user_id) throw new Error("this teammate has no login account");
+    await assertCanManageTarget(context.supabase, supabaseAdmin, target);
 
     const { error } = await supabaseAdmin.auth.admin.updateUserById(target.auth_user_id, {
       password: data.password,
