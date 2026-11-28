@@ -173,14 +173,14 @@ export function PartnerStatementDialog({
                     {formatDate(row.transaction_date, lang)}
                   </TableCell>
                   <TableCell className="min-w-40 text-start">
-                    {row.description ?? row.transaction_type}
+                    {ledgerLabel(row.transaction_type, row.description, lang)}
                   </TableCell>
                   <TableCell
                     className={`w-36 whitespace-nowrap text-end tabular-nums ${
-                      Number(row.amount) < 0 ? "text-destructive" : ""
+                      signedAmount(row) < 0 ? "text-destructive" : ""
                     }`}
                   >
-                    {formatMoney(row.amount, currency, lang)}
+                    {formatMoney(signedAmount(row), currency, lang)}
                   </TableCell>
                 </TableRow>
               ))}
@@ -279,4 +279,26 @@ export function PartnerStatementDialog({
       </DialogContent>
     </Dialog>
   );
+}
+
+const LEDGER_TYPES: Record<string, { en: string; ar: string }> = {
+  capital_contribution: { en: "Capital contribution", ar: "مساهمة في رأس المال" },
+  profit_distribution: { en: "Profit share", ar: "نصيب من الأرباح" },
+  withdrawal: { en: "Withdrawal", ar: "سحب" },
+  adjustment: { en: "Adjustment", ar: "تسوية" },
+};
+
+/** Readable wording for a ledger line: the type in the user's language, then its note if any. */
+function ledgerLabel(type: string, description: string | null, lang: "en" | "ar") {
+  const label = LEDGER_TYPES[type]?.[lang];
+  if (!label) return description ?? type;
+  if (!description) return label;
+  // Notes written by the system already say what the line is.
+  return type === "withdrawal" ? `${label} · ${description}` : description;
+}
+
+/** Withdrawals are stored as positive numbers but take money out of the balance. */
+function signedAmount(row: { transaction_type: string; amount: number | string }) {
+  const n = Number(row.amount);
+  return row.transaction_type === "withdrawal" ? -Math.abs(n) : n;
 }

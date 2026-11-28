@@ -197,7 +197,14 @@ function PartnersPage() {
       const { error } = await supabase.rpc("set_partner_dividends_paused", { _partner_id: p.id, _paused: p.paused });
       if (error) throw error;
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["partners"] }),
+    onSuccess: (_d, p) => {
+      queryClient.invalidateQueries({ queryKey: ["partners"] });
+      toast.success(
+        p.paused
+          ? lang === "ar" ? "اتوقف توزيع الأرباح للشريك ده" : "Dividends paused for this partner"
+          : lang === "ar" ? "رجع توزيع الأرباح للشريك ده" : "Dividends resumed for this partner",
+      );
+    },
     onError: (e) => toast.error(friendlyError(e, lang)),
   });
 
@@ -206,7 +213,14 @@ function PartnersPage() {
   const distributable = { data: unpaid.amount };
 
   // Partners without the company-wide permission only ever see their own share.
-  if (!can("partners.view")) return <PartnerDashboard />;
+  if (!can("partners.view")) {
+    return (
+      <div className="space-y-6">
+        <PartnerDashboard />
+        <WithdrawalsSection currency={currency} />
+      </div>
+    );
+  }
 
   const allPartners = (data?.partners ?? []) as Array<NonNullable<typeof data>["partners"][number] & { dividends_paused?: boolean }>;
   const activeCount = allPartners.filter((p) => p.status === "active").length;
@@ -518,7 +532,7 @@ function PartnersPage() {
                       <TableCell className="px-4 py-2 text-center">
                         <TooltipProvider delayDuration={180}>
                           <div className="flex flex-nowrap items-center justify-center gap-1">
-                            {isSuper && (
+                            {isSuper && partner.status === "active" && (
                               <PartnerActionTip label={t("partners.addCapital")}>
                                 <Button size="icon" variant="outline" className="h-8 w-8" aria-label={t("partners.addCapital")} onClick={() => setCapitalFor({ id: partner.id, name: partner.name })}>
                                   <CirclePlus />
@@ -665,7 +679,7 @@ function PartnersPage() {
       )}
       </div>
 
-      <PartnerStatementDialog partner={statementFor} onClose={() => setStatementFor(null)} />
+      <PartnerStatementDialog partner={statementFor ? ((allPartners.find((p) => p.id === statementFor.id) as PartnerRow | undefined) ?? statementFor) : null} onClose={() => setStatementFor(null)} />
       <PartnerLiquidationDialog
         partner={liquidationFor}
         partners={partners.map((partner) => ({
@@ -746,6 +760,14 @@ function PartnerActionTip({ label, children }: { label: string; children: ReactN
     </Tooltip>
   );
 }
+
+const METHOD_LABELS: Record<string, { en: string; ar: string }> = {
+  cash: { en: "Cash", ar: "كاش" },
+  bank: { en: "Bank transfer", ar: "تحويل بنكي" },
+  transfer: { en: "Bank transfer", ar: "تحويل بنكي" },
+  instapay: { en: "InstaPay", ar: "إنستاباي" },
+  wallet: { en: "Wallet", ar: "محفظة" },
+};
 
 const STATUS_LABELS: Record<string, { en: string; ar: string }> = {
   pending: { en: "Pending review", ar: "قيد المراجعة" },
@@ -950,11 +972,14 @@ function WithdrawalsSection({ currency }: { currency: string }) {
                     <TableCell className="w-40 whitespace-nowrap text-center">
                       {formatDate(row.created_at, lang)}
                     </TableCell>
-                    <TableCell className="min-w-48 font-medium">{row.partners?.name ?? "—"}</TableCell>
+                    <TableCell className="min-w-48 font-medium">
+                      {row.partners?.name ?? "—"}
+                      {row.notes && <span className="block text-xs font-normal text-muted-foreground">{row.notes}</span>}
+                    </TableCell>
                     <TableCell className="w-40 whitespace-nowrap text-end tabular-nums">
                       {formatMoney(row.amount, currency, lang)}
                     </TableCell>
-                    <TableCell className="w-36 text-center text-muted-foreground">{row.method}</TableCell>
+                    <TableCell className="w-36 text-center text-muted-foreground">{METHOD_LABELS[row.method]?.[ar ? "ar" : "en"] ?? row.method}</TableCell>
                     <TableCell className="w-36 text-center">
                       <Badge
                         variant={

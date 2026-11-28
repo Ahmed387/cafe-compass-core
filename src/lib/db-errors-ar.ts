@@ -5,6 +5,9 @@
  * Arabic text, {1}, {2}… are those values in the same order.
  */
 const DB_ERRORS_AR: Array<[string, string]> = [
+  ["Only an active partner can add capital or a loan", "الشريك ده متصفّي، مينفعش يتسجله رأس مال أو قرض."],
+  ["Only an active partner can have a share", "الشريك ده مش نشط، مينفعش يبقى له نسبة."],
+  ["Choose capital or loan", "اختار رأس مال ولا قرض."],
   ["A cancellation reason is required", "لازم تكتب سبب الإلغاء."],
   ["A clear reason is required", "لازم تكتب سبب واضح."],
   ["A clear written reason is required", "لازم تكتب سبب واضح."],
