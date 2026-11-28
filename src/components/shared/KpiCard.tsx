@@ -2,6 +2,7 @@ import { ChevronDown, Info, ListTree } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
   Dialog,
   DialogContent,
@@ -25,6 +26,7 @@ export function KpiCard({
   detailTitle,
   details,
   size = "default",
+  loading = false,
 }: {
   label: string;
   value: ReactNode;
@@ -36,6 +38,8 @@ export function KpiCard({
   detailTitle?: string | undefined;
   details?: ReactNode | undefined;
   size?: "default" | "master" | undefined;
+  /** Show a placeholder instead of the value, so a card never flashes "0" while data loads. */
+  loading?: boolean | undefined;
 }) {
   const [detailsOpen, setDetailsOpen] = useState(false);
   const AutoIcon = icon ? null : topicIcon(label);
@@ -78,7 +82,7 @@ export function KpiCard({
           )}
         </span>
       </div>
-      <p className={cn("mt-1.5 break-words font-display text-lg leading-tight font-bold tabular-nums sm:text-2xl", size === "master" && "text-2xl sm:text-3xl", color)}>{value}</p>
+      <p className={cn("mt-1.5 break-words font-display text-lg leading-tight font-bold tabular-nums sm:text-2xl", size === "master" && "text-2xl sm:text-3xl", color)}>{loading ? <Skeleton className="h-7 w-24" /> : value}</p>
       {hint && <p className="mt-1 text-xs text-muted-foreground">{hint}</p>}
     </div>
   );

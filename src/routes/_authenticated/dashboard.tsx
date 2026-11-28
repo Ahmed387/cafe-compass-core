@@ -6,6 +6,7 @@ import { Boxes, Handshake, Receipt, ShoppingCart, Users, Wallet } from "lucide-r
 import { PageHeader } from "@/components/layout/AppShell";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
 import { auditLabels } from "@/lib/audit-labels";
@@ -44,7 +45,7 @@ function DashboardPage() {
     if (cashierOnly) navigateTo({ to: "/pos", search: { mode: undefined }, replace: true });
   }, [cashierOnly, navigateTo]);
   const barLow = useBarLowStock(currentBranchId);
-  const labels = auditLabels(t);
+  const labels = auditLabels(t, lang === "ar" ? "ar" : "en");
   const personName = (
     profile: {
       display_name: string | null;
@@ -164,9 +165,9 @@ function DashboardPage() {
             <div className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-3">
               <div className="min-w-0">
                 <CardTitle className="text-base">{ar ? "مبيعات آخر 7 أيام" : "Sales — last 7 days"}</CardTitle>
-                <p className="text-xs text-muted-foreground">{weekOrders} {ar ? "طلب" : "orders"}</p>
+                {ops.data ? <p className="text-xs text-muted-foreground">{weekOrders} {ar ? "طلب" : "orders"}</p> : <Skeleton className="mt-1 h-3 w-16" />}
               </div>
-              <p className="shrink-0 font-display text-lg font-bold tabular-nums">{money(weekTotal)}</p>
+              {ops.data ? <p className="shrink-0 font-display text-lg font-bold tabular-nums">{money(weekTotal)}</p> : <Skeleton className="h-6 w-24" />}
             </div>
           </CardHeader>
           <CardContent>
@@ -210,7 +211,7 @@ function DashboardPage() {
               <div key={String(label)} className="flex items-center justify-between gap-3 border-b border-border/70 py-2.5 last:border-0">
                 <span className="text-muted-foreground">{label}</span>
                 <span className={`font-semibold tabular-nums ${typeof v === "number" && v < 0 ? "text-destructive" : ""}`}>
-                  {v === null ? (data ? `${data.users.filter((u) => u.is_active).length} / ${data.users.length}` : "—") : money(Number(v))}
+                  {v === null ? (data ? `${data.users.filter((u) => u.is_active).length} / ${data.users.length}` : <Skeleton className="h-4 w-12" />) : t0 ? money(Number(v)) : <Skeleton className="h-4 w-20" />}
                 </span>
               </div>
             ))}

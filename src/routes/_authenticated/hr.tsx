@@ -19,6 +19,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
 import { formatMoney, friendlyError } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
+import { jobTitleLabel } from "@/lib/job-titles";
 import { EmployeeDrawer, JOB_TITLES, type HrRow } from "@/components/hr/EmployeeDrawer";
 import { PaySalaryDialog, type IssuedSalary } from "@/components/hr/PaySalaryDialog";
 import { SalaryPnlMonthDialog, type SalaryLineForMonth } from "@/components/hr/SalaryPnlMonthDialog";
@@ -200,7 +201,7 @@ function HrPage() {
 
       <ManagerPercentPayLines start={start} end={end} />
       <KpiGrid cols={3}>
-        <KpiCard label={ar ? "إجمالي الموظفين النشطين" : "Active staff"} value={shownRows.length} tone="brand" formula={ar ? "عدد الموظفين النشطين المطابقين للبحث." : "Active employees matching the search."} details={<div className="space-y-2">{shownRows.map((row) => <div key={row.user_id} className="flex justify-between gap-3 rounded-lg border border-border p-3 text-sm"><span>{row.employee_name}</span><span className="text-muted-foreground">{row.job_title}</span></div>)}</div>} />
+        <KpiCard label={ar ? "إجمالي الموظفين النشطين" : "Active staff"} value={shownRows.length} tone="brand" formula={ar ? "عدد الموظفين النشطين المطابقين للبحث." : "Active employees matching the search."} details={<div className="space-y-2">{shownRows.map((row) => <div key={row.user_id} className="flex justify-between gap-3 rounded-lg border border-border p-3 text-sm"><span>{row.employee_name}</span><span className="text-muted-foreground">{jobTitleLabel(row.job_title, ar ? "ar" : "en")}</span></div>)}</div>} />
         <KpiCard label={ar ? "الجزاءات المعلقة (الشهر)" : "Pending penalties (month)"} value={money((pendingPenalties.data ?? []).reduce((sum, row) => sum + Number(row.amount), 0))} tone={(pendingPenalties.data ?? []).length > 0 ? "bad" : undefined} formula={ar ? "مجموع الجزاءات غير المسوّاة المسجلة داخل الشهر المختار." : "Unsettled penalties recorded in the selected month."} details={<div className="space-y-2">{(pendingPenalties.data ?? []).map((row, index) => { const profile = row.user_profiles as unknown as { display_name: string | null; first_name: string } | null; return <div key={`${row.staff_id}-${index}`} className="flex justify-between gap-3 rounded-lg border border-border p-3 text-sm"><span>{profile?.display_name || profile?.first_name || "—"}</span><span className="font-semibold tabular-nums text-destructive">{money(Number(row.amount))}</span></div>; })}</div>} />
         <KpiCard label={ar ? "إجمالي الرواتب" : "Total payroll"} value={money(shownRows.reduce((s, r) => s + Number(r.net_pay), 0))} formula={ar ? "مجموع صافي رواتب الموظفين الظاهرين بعد الجزاءات والمكافآت." : "Sum of displayed employees' net pay after penalties and bonuses."} details={<div className="space-y-2">{shownRows.map((row) => <div key={row.user_id} className="flex justify-between gap-3 rounded-lg border border-border p-3 text-sm"><span>{row.employee_name}</span><span className="font-semibold tabular-nums">{money(Number(row.net_pay))}</span></div>)}</div>} />
       </KpiGrid>
