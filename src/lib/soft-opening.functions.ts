@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { createClient } from "@supabase/supabase-js";
 
-import { normalizeName } from "./menu-names";
+import { isQrMenuCandidate, normalizeName } from "./menu-names";
 
 import type {
   ServeType,
@@ -15,7 +15,18 @@ type CategoryRow = Omit<SoftOpeningCategory, "items">;
 type ItemRow = Omit<SoftOpeningItem, "variants" | "addons">;
 
 export const getSoftOpeningCatalog = createServerFn({ method: "GET" }).handler(
-  async (): Promise<SoftOpeningCategory[]> => {
+  async (): Promise<SoftOpeningCategory[]> => buildCatalog(false),
+);
+
+/**
+ * The public QR menu: the soft-opening catalog plus every active cashier product it does not list
+ * yet, so a product added at the cashier shows up for customers without a second entry.
+ */
+export const getQrMenuCatalog = createServerFn({ method: "GET" }).handler(
+  async (): Promise<SoftOpeningCategory[]> => buildCatalog(true),
+);
+
+async function buildCatalog(includeCashierOnly: boolean): Promise<SoftOpeningCategory[]> {
     const client = createClient(
       process.env["SUPABASE_URL"]!,
       process.env["SUPABASE_PUBLISHABLE_KEY"]!,
@@ -67,7 +78,8 @@ export const getSoftOpeningCatalog = createServerFn({ method: "GET" }).handler(
       variantsByItem.set(itemId, [...(variantsByItem.get(itemId) ?? []), variant]);
     }
 
-    const cashier = await cashierPricesByName();
+    const cashierRows = await activeCashierProducts();
+    const cashier = cashierPricesByName(cashierRows);
 
     const itemsByCategory = new Map<string, SoftOpeningItem[]>();
     for (const row of (itemsResult.data ?? []) as ItemRow[]) {
@@ -85,37 +97,132 @@ export const getSoftOpeningCatalog = createServerFn({ method: "GET" }).handler(
       itemsByCategory.set(row.category_id, [...(itemsByCategory.get(row.category_id) ?? []), item]);
     }
 
-    return ((categoriesResult.data ?? []) as CategoryRow[]).map((category) => ({
+    const categories = ((categoriesResult.data ?? []) as CategoryRow[]).map((category) => ({
       ...category,
       display_order: Number(category.display_order),
       items: itemsByCategory.get(category.id) ?? [],
     }));
-  },
-);
+    if (!includeCashierOnly) return categories;
+    const listed = new Set<string>();
+    for (const row of (itemsResult.data ?? []) as ItemRow[]) {
+      listed.add(normalizeName(row.name_ar));
+      listed.add(normalizeName(row.name_en));
+    }
+    return addCashierOnlyProducts(categories, cashierRows, listed);
+}
+type CashierProduct = {
+  id: string;
+  name: string;
+  name_ar: string | null;
+  base_price: number;
+  is_available: boolean | null;
+  image_url: string | null;
+  display_order: number | null;
+  category: { name: string | null; name_ar: string | null } | null;
+  sizes: { id: string; name: string; name_ar: string | null; price_delta: number; is_active: boolean | null; display_order: number | null }[];
+};
+
 /**
- * Active cashier products keyed by normalized Arabic name, read on the server only (products are not
- * public). If the server key is missing or the read fails, the QR menu keeps its own prices.
+ * Active cashier products, read on the server only (products are not public). If the server key is
+ * missing or the read fails, the QR menu keeps its own list and prices.
  */
-async function cashierPricesByName(): Promise<Map<string, { price: number; available: boolean }>> {
-  const out = new Map<string, { price: number; available: boolean }>();
+async function activeCashierProducts(): Promise<CashierProduct[]> {
   try {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data, error } = await supabaseAdmin
       .from("products")
-      .select("name_ar, base_price, is_available")
+      .select(
+        "id, name, name_ar, base_price, is_available, image_url, display_order, category:categories(name, name_ar), sizes:product_sizes(id, name, name_ar, price_delta, is_active, display_order)",
+      )
       .eq("is_active", true);
     if (error) throw error;
-    const ambiguous = new Set<string>();
-    for (const p of data ?? []) {
-      if (!p.name_ar) continue;
-      const key = normalizeName(p.name_ar);
-      if (out.has(key)) ambiguous.add(key);
-      out.set(key, { price: Number(p.base_price), available: p.is_available !== false });
-    }
-    // Two cashier products share this name (e.g. hot and iced): we can't tell which one the menu means.
-    for (const key of ambiguous) out.delete(key);
+    return (data ?? []) as unknown as CashierProduct[];
   } catch (e) {
-    console.error("[menu] cashier prices unavailable, using menu prices", e);
+    console.error("[menu] cashier products unavailable, using menu list and prices", e);
+    return [];
+  }
+}
+
+/** Cashier price and availability keyed by normalized Arabic name. */
+function cashierPricesByName(rows: CashierProduct[]): Map<string, { price: number; available: boolean }> {
+  const out = new Map<string, { price: number; available: boolean }>();
+  const ambiguous = new Set<string>();
+  for (const p of rows) {
+    if (!p.name_ar) continue;
+    const key = normalizeName(p.name_ar);
+    if (out.has(key)) ambiguous.add(key);
+    out.set(key, { price: Number(p.base_price), available: p.is_available !== false });
+  }
+  // Two cashier products share this name (e.g. hot and iced): we can't tell which one the menu means.
+  for (const key of ambiguous) out.delete(key);
+  return out;
+}
+
+/**
+ * Appends cashier products the QR list does not have, under the QR section with the same Arabic name
+ * as their cashier category (or a "new on the menu" section when none matches).
+ */
+async function addCashierOnlyProducts(
+  categories: SoftOpeningCategory[],
+  rows: CashierProduct[],
+  listed: Set<string>,
+): Promise<SoftOpeningCategory[]> {
+  const missing = rows.filter((p) => {
+    const keys = [normalizeName(p.name), normalizeName(p.name_ar ?? "")].filter(Boolean);
+    return isQrMenuCandidate(p) && keys.every((k) => !listed.has(k));
+  });
+  if (missing.length === 0) return categories;
+
+  const photos = await signProductPhotos(missing.map((p) => p.image_url).filter((u): u is string => Boolean(u)));
+  const byName = new Map(categories.map((c) => [normalizeName(c.name_ar), c]));
+  const extra: SoftOpeningCategory = { id: "cashier-new", slug: "new", name_ar: "جديد في المنيو", name_en: "New on the menu", display_order: 9999, items: [] };
+
+  missing.sort((a, b) => Number(a.display_order ?? 0) - Number(b.display_order ?? 0));
+  for (const p of missing) {
+    const home = byName.get(normalizeName(p.category?.name_ar ?? "")) ?? extra;
+    const base = Number(p.base_price);
+    const nameAr = p.name_ar?.trim() || p.name;
+    home.items.push({
+      id: p.id,
+      category_id: home.id,
+      slug: p.id,
+      name_ar: nameAr,
+      name_en: p.name,
+      price: base,
+      image_key: "",
+      image_url: p.image_url ? (photos.get(p.image_url) ?? null) : null,
+      display_order: 10_000 + Number(p.display_order ?? 0),
+      serve_type: "none",
+      is_available: p.is_available !== false,
+      variants: (p.sizes ?? [])
+        .filter((s) => s.is_active !== false)
+        .sort((a, b) => Number(a.display_order ?? 0) - Number(b.display_order ?? 0))
+        .map((s) => ({
+          id: s.id,
+          key: s.id,
+          name_ar: s.name_ar?.trim() || s.name,
+          name_en: s.name,
+          price: base + Number(s.price_delta ?? 0),
+          display_order: Number(s.display_order ?? 0),
+        })),
+      addons: [],
+    });
+  }
+  return extra.items.length > 0 ? [...categories, extra] : categories;
+}
+
+/** Product photos live in a private bucket, so sign them for guests (6 hours, like the branch menu). */
+async function signProductPhotos(paths: string[]): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  const toSign = Array.from(new Set(paths.filter((p) => !p.startsWith("http"))));
+  for (const p of paths) if (p.startsWith("http")) out.set(p, p);
+  if (toSign.length === 0) return out;
+  try {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data } = await supabaseAdmin.storage.from("product-images").createSignedUrls(toSign, 60 * 60 * 6);
+    for (const row of data ?? []) if (row.path && row.signedUrl) out.set(row.path, row.signedUrl);
+  } catch (e) {
+    console.error("[menu] product photos unavailable", e);
   }
   return out;
 }

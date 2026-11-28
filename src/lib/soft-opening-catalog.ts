@@ -38,6 +38,8 @@ export type SoftOpeningItem = {
   serve_type: ServeType;
   /** false = temporarily sold out ("86"). Optional for static catalog entries. */
   is_available?: boolean;
+  /** Photo uploaded for a cashier product (signed URL). Wins over image_key when present. */
+  image_url?: string | null;
   variants: SoftOpeningVariant[];
   addons: SoftOpeningAddon[];
 };
@@ -71,6 +73,8 @@ function coldCanFor(imageKey: string) {
 }
 
 export function softOpeningImage(imageKey: string, serveType: ServeType = "none") {
+  // Cashier products without a photo of their own: a plain branded cup, never another dish's photo.
+  if (!imageKey) return kraftMotif;
   const own = imageModules[`../assets/soft-menu/items/${imageKey}.jpg`];
   if (own) return own;
   if (serveType === "cold") return coldCanFor(imageKey);

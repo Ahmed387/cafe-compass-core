@@ -30,7 +30,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
 import { formatMoney, friendlyError } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
-import { normalizeName } from "@/lib/menu-names";
+import { isQrMenuCandidate, normalizeName } from "@/lib/menu-names";
 import { useProductImageUrls } from "@/lib/product-images";
 import { ProductStudioDialog, type StudioProduct } from "@/components/menu/ProductStudioDialog";
 
@@ -101,7 +101,8 @@ function MenuPage() {
   });
   const hasRecipe = (id: string) => recipeLinks.data?.has(id) ?? false;
 
-  // The QR menu has its own list; a product shows there when the names match (it then takes this price).
+  // Every active cashier product is on the QR menu: under its own entry when the QR list has the name
+  // (it then takes this price), otherwise added automatically under its section.
   const qrNames = useQuery({
     queryKey: ["qr-menu-names"],
     queryFn: async () => {
@@ -110,8 +111,8 @@ function MenuPage() {
       return new Set((data ?? []).map((row) => normalizeName(String(row.name_ar))));
     },
   });
-  const onQrMenu = (p: { name_ar: string | null; name: string }) =>
-    qrNames.data?.has(normalizeName(p.name_ar || p.name)) ?? false;
+  const onQrMenu = (p: { name_ar: string | null; name: string; base_price: number | string }) =>
+    (qrNames.data?.has(normalizeName(p.name_ar || p.name)) ?? false) || isQrMenuCandidate(p);
 
 
   const imageUrls = useProductImageUrls((products.data ?? []).map((p) => p.image_url));
