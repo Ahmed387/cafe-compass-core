@@ -7,7 +7,7 @@
 --
 -- After: each user has a "cleared at" time; the bell only shows notifications newer than it.
 -- Nothing is deleted for other users. A repeat "bar is negative" alert for the same item
--- refreshes the unread one instead of adding a new row.
+-- within 24 hours updates the existing one instead of adding a new row.
 
 create table if not exists public.notification_clears (
   profile_id uuid primary key references public.user_profiles(id) on delete cascade,
@@ -40,7 +40,10 @@ end $$;
 revoke all on function public.clear_my_notifications() from public, anon;
 grant execute on function public.clear_my_notifications() to authenticated;
 
--- One live "bar is negative" alert per item and branch: refresh it instead of piling up.
+-- At most one "bar is negative" alert per item and branch per 24 hours. A repeat within that
+-- window only refreshes the text and numbers of the existing alert; its created_at is left
+-- alone, so it never jumps back above a user's "cleared at" time. read_at is shared, so it is
+-- not used for matching.
 create or replace function public.notifications_merge_bar_negative()
 returns trigger
 language plpgsql
@@ -56,13 +59,12 @@ begin
      and n.type = 'inventory.bar_negative'
      and n.branch_id is not distinct from new.branch_id
      and n.data->>'item_id' = new.data->>'item_id'
-     and n.read_at is null
+     and n.created_at > now() - interval '24 hours'
    order by n.created_at desc
    limit 1;
   if _existing is null then return new; end if;
   update public.notifications
-     set title = new.title, body = new.body, data = new.data,
-         severity = new.severity, created_at = now()
+     set body = new.body, data = new.data
    where id = _existing;
   return null;
 end $$;
