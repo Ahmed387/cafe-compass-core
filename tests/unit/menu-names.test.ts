@@ -20,3 +20,11 @@ test("every priced cashier product goes on the QR menu except the can surcharge"
   assert.equal(isQrMenuCandidate({ name: "Can", name_ar: null, base_price: 30 }), false);
   assert.equal(isQrMenuCandidate({ name: "Water", name_ar: "مياه", base_price: 0 }), false);
 });
+
+test("a stock-tracked product needs a recipe before the cashier (and QR) can sell it", async () => {
+  const { sellableAtCashier } = await import("../../src/lib/menu-names.ts");
+  assert.equal(sellableAtCashier({ track_stock: true }, false), false);
+  assert.equal(sellableAtCashier({ track_stock: true }, true), true);
+  assert.equal(sellableAtCashier({ track_stock: false }, false), true);
+  assert.equal(sellableAtCashier({}, false), false);
+});

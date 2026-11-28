@@ -30,7 +30,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
 import { formatMoney, friendlyError } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
-import { isQrMenuCandidate, normalizeName } from "@/lib/menu-names";
+import { isQrMenuCandidate, normalizeName, sellableAtCashier } from "@/lib/menu-names";
 import { useProductImageUrls } from "@/lib/product-images";
 import { ProductStudioDialog, type StudioProduct } from "@/components/menu/ProductStudioDialog";
 
@@ -75,7 +75,7 @@ function MenuPage() {
       const { data, error } = await supabase
         .from("products")
         .select(
-          "id, name, name_ar, base_price, image_url, is_available, is_active, show_on_public_menu, category_id, categories(name, name_ar), product_sizes(id, name, name_ar, price_delta)",
+          "id, name, name_ar, base_price, image_url, is_available, is_active, track_stock, show_on_public_menu, category_id, categories(name, name_ar), product_sizes(id, name, name_ar, price_delta)",
         )
         .eq("is_active", true)
         .order("display_order");
@@ -111,8 +111,15 @@ function MenuPage() {
       return new Set((data ?? []).map((row) => normalizeName(String(row.name_ar))));
     },
   });
-  const onQrMenu = (p: { name_ar: string | null; name: string; base_price: number | string }) =>
-    (qrNames.data?.has(normalizeName(p.name_ar || p.name)) ?? false) || isQrMenuCandidate(p);
+  const sellable = (p: { id: string; track_stock?: boolean | null }) => sellableAtCashier(p, hasRecipe(p.id));
+  const onQrMenu = (p: {
+    id: string;
+    name_ar: string | null;
+    name: string;
+    base_price: number | string;
+    track_stock?: boolean | null;
+  }) =>
+    (qrNames.data?.has(normalizeName(p.name_ar || p.name)) ?? false) || (isQrMenuCandidate(p) && sellable(p));
 
 
   const imageUrls = useProductImageUrls((products.data ?? []).map((p) => p.image_url));
@@ -310,6 +317,7 @@ function MenuPage() {
                               base_price: product.base_price,
                               category_id: product.category_id,
                               image_url: product.image_url,
+                              track_stock: product.track_stock,
                             });
                             setStudioOpen(true);
                           }}
@@ -317,6 +325,11 @@ function MenuPage() {
                         >
                           {tr("بلا وصفة ❌", "No recipe ❌")}
                         </button>
+                      )}
+                      {!sellable(product) && (
+                        <div className="mt-1 text-xs text-rose-600 dark:text-rose-400">
+                          {tr("مش هيتباع في الكاشير", "Can't be sold at the cashier")}
+                        </div>
                       )}
                     </TableCell>
                     <TableCell>
@@ -344,6 +357,7 @@ function MenuPage() {
                               base_price: product.base_price,
                               category_id: product.category_id,
                               image_url: product.image_url,
+                              track_stock: product.track_stock,
                             });
                             setStudioOpen(true);
                           }}

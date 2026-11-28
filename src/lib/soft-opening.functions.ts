@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { createClient } from "@supabase/supabase-js";
 
-import { isQrMenuCandidate, normalizeName } from "./menu-names";
+import { isQrMenuCandidate, normalizeName, sellableAtCashier } from "./menu-names";
 
 import type {
   ServeType,
@@ -116,6 +116,8 @@ type CashierProduct = {
   name_ar: string | null;
   base_price: number;
   is_available: boolean | null;
+  track_stock: boolean | null;
+  recipe: { product_id: string }[] | null;
   image_url: string | null;
   display_order: number | null;
   category: { name: string | null; name_ar: string | null } | null;
@@ -132,7 +134,7 @@ async function activeCashierProducts(): Promise<CashierProduct[]> {
     const { data, error } = await supabaseAdmin
       .from("products")
       .select(
-        "id, name, name_ar, base_price, is_available, image_url, display_order, category:categories(name, name_ar), sizes:product_sizes(id, name, name_ar, price_delta, is_active, display_order)",
+        "id, name, name_ar, base_price, is_available, track_stock, image_url, display_order, recipe:product_recipes(product_id), category:categories(name, name_ar), sizes:product_sizes(id, name, name_ar, price_delta, is_active, display_order)",
       )
       .eq("is_active", true);
     if (error) throw error;
@@ -169,7 +171,9 @@ async function addCashierOnlyProducts(
 ): Promise<SoftOpeningCategory[]> {
   const missing = rows.filter((p) => {
     const keys = [normalizeName(p.name), normalizeName(p.name_ar ?? "")].filter(Boolean);
-    return isQrMenuCandidate(p) && keys.every((k) => !listed.has(k));
+    // Only what the cashier can actually sell: no recipe on a stock-tracked product blocks it at the till.
+    const sellable = sellableAtCashier(p, (p.recipe ?? []).length > 0);
+    return isQrMenuCandidate(p) && sellable && keys.every((k) => !listed.has(k));
   });
   if (missing.length === 0) return categories;
 

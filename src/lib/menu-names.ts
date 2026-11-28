@@ -19,3 +19,11 @@ export function isQrMenuCandidate(p: { name: string; name_ar: string | null; bas
   const keys = [p.name, p.name_ar ?? ""].map((n) => normalizeName(n).toLowerCase()).filter(Boolean);
   return Number(p.base_price) > 0 && !keys.some((k) => NOT_A_MENU_ITEM.has(k));
 }
+
+/**
+ * The cashier refuses a product that tracks stock but has no recipe (it can't deduct anything),
+ * so such a product is not sellable until a recipe is added or stock tracking is turned off.
+ */
+export function sellableAtCashier(p: { track_stock?: boolean | null }, hasRecipe: boolean) {
+  return hasRecipe || p.track_stock === false;
+}
