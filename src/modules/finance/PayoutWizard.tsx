@@ -29,6 +29,7 @@ const CHECK_TEXT: Record<keyof PayoutPreview["checks"], { ar: string; en: string
   partner_pool_positive: { ar: "فاضل نصيب للشركاء بعد الصندوق", en: "Something left for partners after the fund" },
   shares_total_100: { ar: "نسب الشركاء مجموعها ١٠٠٪", en: "Partner shares total 100%" },
   payroll_recorded: { ar: "مرتبات الفترة كلها اتسجلت", en: "Every salary for the range is recorded" },
+  no_unpaid_gap: { ar: "مفيش أيام قبل الفترة دي متوزعتش", en: "No unpaid days before this range" },
 };
 
 function useDebounced<T>(value: T, ms = 400): T {
@@ -213,6 +214,12 @@ export function PayoutWizard({
             {checks && !checks.payroll_recorded && p?.payroll_missing && (
               <PayrollMissing missing={p.payroll_missing} money={money} lang={lang} />
             )}
+            {checks && checks.no_unpaid_gap === false && p?.unpaid_gap && (
+              <UnpaidGap gap={p.unpaid_gap} lang={lang} onStartThere={() => setFrom(p.unpaid_gap!.from)} />
+            )}
+            {p && (p.months_without_expenses?.length ?? 0) > 0 && (
+              <NoExpensesWarning months={p.months_without_expenses ?? []} lang={lang} />
+            )}
           </div>
         )}
 
@@ -315,7 +322,13 @@ export function PayoutWizard({
                     <tr key={l.partner_id} className="border-t">
                       <td className="p-2">
                         {l.name} <span className="text-xs text-muted-foreground">{formatPercent(l.pct, lang)}</span>
-                        {l.paused && <span className="ms-1 text-xs text-amber-600">{ar ? "(أرباحه متوقفة — نصيبه يفضل في المكان)" : "(paused — share stays in the café)"}</span>}
+                        {l.paused && (
+                          <span className="ms-1 text-xs text-amber-600">
+                            {l.paused_mode === "accrue"
+                              ? ar ? "(أرباحه متوقفة — نصيبه بيتسجل في رصيده ومايتصرفش لحد ما يرجع)" : "(paused — share is recorded in their balance, not paid out until resumed)"
+                              : ar ? "(أرباحه متوقفة — نصيبه اتقسم على باقي الشركاء)" : "(paused — share split among the other partners)"}
+                          </span>
+                        )}
                       </td>
                       <td className="p-2 text-end tabular-nums">{money(l.amount)}</td>
                       <td className="p-2 text-end tabular-nums">{money(l.tab_deduct)}</td>
@@ -390,6 +403,46 @@ function ChecksList({
         </li>
       ))}
     </ul>
+  );
+}
+
+/** Days before the range that were never paid out: they must be included, so a losing month can't be skipped. */
+function UnpaidGap({ gap, lang, onStartThere }: { gap: { from: string; to: string }; lang: Lang; onStartThere: () => void }) {
+  const ar = lang === "ar";
+  return (
+    <div className="space-y-2 rounded-xl border border-destructive/40 bg-destructive/5 p-4 text-sm">
+      <p className="font-semibold text-destructive">
+        {ar
+          ? `مينفعش نوزع: الأيام من ${rangeLabel(gap.from, gap.to, lang)} لسه متوزعتش`
+          : `Can't pay out: ${rangeLabel(gap.from, gap.to, lang)} was never paid out`}
+      </p>
+      <p className="text-muted-foreground">
+        {ar
+          ? "لازم كل توزيع يبدأ من اليوم اللي بعد آخر توزيع. كده لو فيه شهر خسران، خسارته تتخصم من الربح اللي بعده ومتضيعش."
+          : "Each payout has to start right after the last one, so a losing month's loss always comes off the next profit."}
+      </p>
+      <Button size="sm" variant="outline" onClick={onStartThere}>
+        {ar ? `ابدأ الفترة من ${rangeLabel(gap.from, gap.from, lang)}` : `Start the range at ${rangeLabel(gap.from, gap.from, lang)}`}
+      </Button>
+    </div>
+  );
+}
+
+/** Months with no expense at all: rent and bills are probably missing, so profit looks higher than it is. */
+function NoExpensesWarning({ months, lang }: { months: string[]; lang: Lang }) {
+  const ar = lang === "ar";
+  const names = months.map((m) => monthLabel(m, lang)).join(ar ? "، " : ", ");
+  return (
+    <div className="space-y-1 rounded-xl border border-warning/50 bg-warning/10 p-4 text-sm">
+      <p className="font-semibold">
+        {ar ? `خلي بالك: مفيش ولا مصروف متسجل في ${names}` : `Heads up: no expense is recorded in ${names}`}
+      </p>
+      <p className="text-muted-foreground">
+        {ar
+          ? "لو فيه إيجار أو كهربا أو أي مصاريف لسه ما اتسجلتش، صافي الربح هيطلع أكبر من الحقيقي والشركاء ياخدوا فلوس مش موجودة. سجّلها الأول من صفحة المصروفات."
+          : "If rent, bills or other costs aren't recorded yet, net profit is overstated and partners get money that isn't there. Record them on the expenses page first."}
+      </p>
+    </div>
   );
 }
 

@@ -99,12 +99,13 @@ function PartnersPage() {
   const [openPartner, setOpenPartner] = useState(false);
   const [partnerForm, setPartnerForm] = useState({ name: "", email: "", phone: "" });
   const [capitalFor, setCapitalFor] = useState<{ id: string; name: string } | null>(null);
-  const [editPartner, setEditPartner] = useState<{ id: string; name: string; share: string } | null>(null);
+  const [editPartner, setEditPartner] = useState<{ id: string; name: string; share: string; originalShare: string } | null>(null);
   const [statementFor, setStatementFor] = useState<PartnerRow | null>(null);
   const [liquidationFor, setLiquidationFor] = useState<LiquidationPartner | null>(null);
   const [deleteFor, setDeleteFor] = useState<{ id: string; name: string } | null>(null);
   // Pausing a partner's dividends changes who gets paid at the next payout: ask before doing it.
   const [pauseFor, setPauseFor] = useState<{ id: string; name: string; paused: boolean } | null>(null);
+  const [pauseMode, setPauseMode] = useState<"redistribute" | "accrue">("redistribute");
 
   const { data } = useQuery({
     queryKey: ["partners"],
@@ -113,7 +114,7 @@ function PartnersPage() {
       const [partners, ownership, balances, contributions] = await Promise.all([
         supabase
           .from("partners")
-          .select("id, name, email, phone, status, user_id, customer_id, profit_share_percentage, dividends_paused, is_managing_staff, management_salary_type, management_salary_pct")
+          .select("id, name, email, phone, status, user_id, customer_id, profit_share_percentage, dividends_paused, paused_share_mode, is_managing_staff, management_salary_type, management_salary_pct")
           .order("created_at"),
         supabase
           .from("partner_ownership")
@@ -155,11 +156,14 @@ function PartnersPage() {
   const updatePartner = useMutation({
     mutationFn: async () => {
       if (!editPartner) return;
+      // Empty share = put every partner back on capital shares. A new share moves the
+      // other partners in proportion, so the total stays 100%.
       const share = editPartner.share.trim() === "" ? undefined : Number(editPartner.share);
+      const cleared = share === undefined && editPartner.originalShare.trim() !== "";
       const { error } = await supabase.rpc("update_partner_details", {
         _partner_id: editPartner.id,
         _name: editPartner.name.trim(),
-        ...(share === undefined ? {} : { _profit_share_percentage: share }),
+        ...(share !== undefined ? { _profit_share_percentage: share } : cleared ? { _reset_to_capital: true } : {}),
       });
       if (error) throw error;
     },
@@ -192,11 +196,22 @@ function PartnersPage() {
   const [view, setView] = useState<"active" | "archived">("active");
   const [q, setQ] = useState("");
   const togglePause = useMutation({
-    mutationFn: async (p: { id: string; paused: boolean }) => {
-      const { error } = await supabase.rpc("set_partner_dividends_paused", { _partner_id: p.id, _paused: p.paused });
+    mutationFn: async (p: { id: string; paused: boolean; mode?: "redistribute" | "accrue" }) => {
+      const { error } = await supabase.rpc("set_partner_dividends_paused", {
+        _partner_id: p.id,
+        _paused: p.paused,
+        _share_mode: p.mode ?? "redistribute",
+      });
       if (error) throw error;
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["partners"] }),
+    onSuccess: (_d, p) => {
+      queryClient.invalidateQueries({ queryKey: ["partners"] });
+      toast.success(
+        p.paused
+          ? lang === "ar" ? "اتوقف توزيع الأرباح للشريك ده" : "Dividends paused for this partner"
+          : lang === "ar" ? "رجع توزيع الأرباح للشريك ده" : "Dividends resumed for this partner",
+      );
+    },
     onError: (e) => toast.error(friendlyError(e, lang)),
   });
 
@@ -205,9 +220,16 @@ function PartnersPage() {
   const distributable = { data: unpaid.amount };
 
   // Partners without the company-wide permission only ever see their own share.
-  if (!can("partners.view")) return <PartnerDashboard />;
+  if (!can("partners.view")) {
+    return (
+      <div className="space-y-6">
+        <PartnerDashboard />
+        <WithdrawalsSection currency={currency} />
+      </div>
+    );
+  }
 
-  const allPartners = (data?.partners ?? []) as Array<NonNullable<typeof data>["partners"][number] & { dividends_paused?: boolean }>;
+  const allPartners = (data?.partners ?? []) as Array<NonNullable<typeof data>["partners"][number] & { dividends_paused?: boolean; paused_share_mode?: string }>;
   const activeCount = allPartners.filter((p) => p.status === "active").length;
   // A capital contribution changes everyone's share from the 1st of the next month.
   const today = businessToday();
@@ -370,7 +392,7 @@ function PartnersPage() {
             .filter((p) => p.status === "active")
             .map((p) => {
               const o = data?.ownership.find((r) => r.partner_id === p.id);
-              return { id: p.id, name: p.name, capital: Number(o?.total_contributions ?? 0), pct: Number(p.profit_share_percentage ?? o?.ownership_percentage ?? 0), paused: p.dividends_paused };
+              return { id: p.id, name: p.name, capital: Number(o?.total_contributions ?? 0), pct: Number(p.profit_share_percentage ?? o?.ownership_percentage ?? 0), paused: p.dividends_paused, pausedMode: p.paused_share_mode };
             })
             .sort((a, b) => b.pct - a.pct);
           if (!rows.length) return <p className="text-sm text-muted-foreground">{lang === "ar" ? "لا يوجد شركاء نشطون." : "No active partners."}</p>;
@@ -387,7 +409,13 @@ function PartnersPage() {
                   </div>
                   <div className="mt-2 flex items-center justify-between text-xs text-muted-foreground">
                     <span>{lang === "ar" ? "رأس المال" : "Capital"}: <span className="tabular-nums text-foreground">{formatMoney(r.capital, currency, lang)}</span></span>
-                    {r.paused && <Badge variant="outline">{lang === "ar" ? "أرباح موقوفة" : "Paused"}</Badge>}
+                    {r.paused && (
+                      <Badge variant="outline">
+                        {r.pausedMode === "accrue"
+                          ? lang === "ar" ? "موقوفة — بتتسجل في رصيده" : "Paused — accrues to balance"
+                          : lang === "ar" ? "موقوفة — بتتوزع على الباقيين" : "Paused — split to others"}
+                      </Badge>
+                    )}
                   </div>
                 </div>
               ))}
@@ -517,7 +545,7 @@ function PartnersPage() {
                       <TableCell className="px-4 py-2 text-center">
                         <TooltipProvider delayDuration={180}>
                           <div className="flex flex-nowrap items-center justify-center gap-1">
-                            {isSuper && (
+                            {isSuper && partner.status === "active" && (
                               <PartnerActionTip label={t("partners.addCapital")}>
                                 <Button size="icon" variant="outline" className="h-8 w-8" aria-label={t("partners.addCapital")} onClick={() => setCapitalFor({ id: partner.id, name: partner.name })}>
                                   <CirclePlus />
@@ -535,6 +563,7 @@ function PartnersPage() {
                                   id: partner.id,
                                   name: partner.name,
                                   share: partner.profit_share_percentage == null ? "" : String(partner.profit_share_percentage),
+                                  originalShare: partner.profit_share_percentage == null ? "" : String(partner.profit_share_percentage),
                                 })}>
                                   <Pencil />
                                 </Button>
@@ -552,7 +581,10 @@ function PartnersPage() {
                                     className="h-8 w-8"
                                     aria-label={pauseLabel}
                                     disabled={togglePause.isPending}
-                                    onClick={() => setPauseFor({ id: partner.id, name: partner.name, paused: !partner.dividends_paused })}
+                                    onClick={() => {
+                                      setPauseMode("redistribute");
+                                      setPauseFor({ id: partner.id, name: partner.name, paused: !partner.dividends_paused });
+                                    }}
                                   >
                                     {partner.dividends_paused ? <PlayCircle /> : <PauseCircle />}
                                   </Button>
@@ -663,7 +695,7 @@ function PartnersPage() {
       )}
       </div>
 
-      <PartnerStatementDialog partner={statementFor} onClose={() => setStatementFor(null)} />
+      <PartnerStatementDialog partner={statementFor ? ((allPartners.find((p) => p.id === statementFor.id) as PartnerRow | undefined) ?? statementFor) : null} onClose={() => setStatementFor(null)} />
       <PartnerLiquidationDialog
         partner={liquidationFor}
         partners={partners.map((partner) => ({
@@ -689,7 +721,7 @@ function PartnersPage() {
           <DialogHeader><DialogTitle>{lang === "ar" ? "تعديل الشريك" : "Edit partner"}</DialogTitle></DialogHeader>
           <div className="space-y-3">
             <div className="space-y-2"><Label>{t("common.name")}</Label><Input value={editPartner?.name ?? ""} onChange={(event) => setEditPartner((current) => current ? { ...current, name: event.target.value } : current)} /></div>
-            <div className="space-y-2"><Label>{lang === "ar" ? "نسبة الأرباح %" : "Profit share %"}</Label><Input type="number" min="0" max="100" step="0.0001" value={editPartner?.share ?? ""} onChange={(event) => setEditPartner((current) => current ? { ...current, share: event.target.value } : current)} /><p className="text-xs text-muted-foreground">{lang === "ar" ? "اتركها فارغة لاستخدام النسبة المحسوبة من رأس المال." : "Leave blank to use the capital-derived share."}</p></div>
+            <div className="space-y-2"><Label>{lang === "ar" ? "نسبة الأرباح %" : "Profit share %"}</Label><Input type="number" min="0" max="100" step="0.0001" value={editPartner?.share ?? ""} onChange={(event) => setEditPartner((current) => current ? { ...current, share: event.target.value } : current)} /><p className="text-xs text-muted-foreground">{lang === "ar" ? "لو غيّرت النسبة، باقي الشركاء هيتعدلوا بنفس نسبهم لبعض عشان المجموع يفضل ١٠٠٪. لو سبتها فاضية، كل الشركاء يرجعوا لنسبهم من رأس المال." : "Changing it moves the other partners in proportion so the total stays 100%. Leave it empty to put every partner back on capital shares."}</p></div>
           </div>
           <DialogFooter><Button onClick={() => updatePartner.mutate()} disabled={!editPartner?.name.trim() || updatePartner.isPending}>{t("common.save")}</Button></DialogFooter>
         </DialogContent>
@@ -713,6 +745,36 @@ function PartnersPage() {
                 ? "الشريك هيرجع ياخد نصيبه من التوزيعات الجاية."
                 : "The partner takes their share again from the next payout."}
           </p>
+          {pauseFor?.paused && (
+            <fieldset className="space-y-2">
+              <legend className="mb-1 text-sm font-medium">{lang === "ar" ? "نصيبه من الأرباح يروح فين؟" : "Where does their share go?"}</legend>
+              {(
+                [
+                  {
+                    key: "redistribute" as const,
+                    title: lang === "ar" ? "يتوزع على باقي الشركاء (تلقائي)" : "Split among the other partners (automatic)",
+                    hint: lang === "ar" ? "كل توزيع، نصيبه بيتقسم على الشركاء النشطين حسب نسبهم." : "Each payout splits their share over the active partners by their shares.",
+                  },
+                  {
+                    key: "accrue" as const,
+                    title: lang === "ar" ? "يتسجل في رصيده عادي" : "Record it in their balance as usual",
+                    hint: lang === "ar" ? "نصيبه بيتحسب له، بس مفيش صرف ولا سحب لحد ما تستأنف." : "Their share is credited to them, but nothing is paid out or withdrawn until you resume.",
+                  },
+                ]
+              ).map((o) => (
+                <label
+                  key={o.key}
+                  className={`flex cursor-pointer items-start gap-2 rounded-lg border p-3 ${pauseMode === o.key ? "border-primary bg-primary/5" : ""}`}
+                >
+                  <input type="radio" name="pause-mode" className="mt-1" checked={pauseMode === o.key} onChange={() => setPauseMode(o.key)} />
+                  <span>
+                    <span className="block text-sm font-medium">{o.title}</span>
+                    <span className="block text-xs text-muted-foreground">{o.hint}</span>
+                  </span>
+                </label>
+              ))}
+            </fieldset>
+          )}
           <DialogFooter>
             <Button variant="outline" onClick={() => setPauseFor(null)}>
               {lang === "ar" ? "إلغاء" : "Cancel"}
@@ -722,7 +784,7 @@ function PartnersPage() {
               disabled={togglePause.isPending}
               onClick={() =>
                 pauseFor &&
-                togglePause.mutate({ id: pauseFor.id, paused: pauseFor.paused }, { onSuccess: () => setPauseFor(null) })
+                togglePause.mutate({ id: pauseFor.id, paused: pauseFor.paused, mode: pauseMode }, { onSuccess: () => setPauseFor(null) })
               }
             >
               {pauseFor?.paused ? (lang === "ar" ? "أيوه، أوقف" : "Yes, pause") : lang === "ar" ? "أيوه، استأنف" : "Yes, resume"}
@@ -780,6 +842,14 @@ function PartnerActionTip({ label, children }: { label: string; children: ReactN
     </Tooltip>
   );
 }
+
+const METHOD_LABELS: Record<string, { en: string; ar: string }> = {
+  cash: { en: "Cash", ar: "كاش" },
+  bank: { en: "Bank transfer", ar: "تحويل بنكي" },
+  transfer: { en: "Bank transfer", ar: "تحويل بنكي" },
+  instapay: { en: "InstaPay", ar: "إنستاباي" },
+  wallet: { en: "Wallet", ar: "محفظة" },
+};
 
 const STATUS_LABELS: Record<string, { en: string; ar: string }> = {
   pending: { en: "Pending review", ar: "قيد المراجعة" },
@@ -984,11 +1054,14 @@ function WithdrawalsSection({ currency }: { currency: string }) {
                     <TableCell className="w-40 whitespace-nowrap text-center">
                       {formatDate(row.created_at, lang)}
                     </TableCell>
-                    <TableCell className="min-w-48 font-medium">{row.partners?.name ?? "—"}</TableCell>
+                    <TableCell className="min-w-48 font-medium">
+                      {row.partners?.name ?? "—"}
+                      {row.notes && <span className="block text-xs font-normal text-muted-foreground">{row.notes}</span>}
+                    </TableCell>
                     <TableCell className="w-40 whitespace-nowrap text-end tabular-nums">
                       {formatMoney(row.amount, currency, lang)}
                     </TableCell>
-                    <TableCell className="w-36 text-center text-muted-foreground">{row.method}</TableCell>
+                    <TableCell className="w-36 text-center text-muted-foreground">{METHOD_LABELS[row.method]?.[ar ? "ar" : "en"] ?? row.method}</TableCell>
                     <TableCell className="w-36 text-center">
                       <Badge
                         variant={

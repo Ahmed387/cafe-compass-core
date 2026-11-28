@@ -3238,6 +3238,7 @@ export type Database = {
           created_by: string | null
           customer_id: string | null
           dividends_paused: boolean
+          paused_share_mode: string
           email: string | null
           id: string
           is_managing_staff: boolean
@@ -3258,6 +3259,7 @@ export type Database = {
           created_by?: string | null
           customer_id?: string | null
           dividends_paused?: boolean
+          paused_share_mode?: string
           email?: string | null
           id?: string
           is_managing_staff?: boolean
@@ -3278,6 +3280,7 @@ export type Database = {
           created_by?: string | null
           customer_id?: string | null
           dividends_paused?: boolean
+          paused_share_mode?: string
           email?: string | null
           id?: string
           is_managing_staff?: boolean
@@ -7061,8 +7064,24 @@ export type Database = {
         Args: { _order_id: string; _table_number: string }
         Returns: undefined
       }
+      set_cashier_max_discount_pct: {
+        Args: { _pct: number }
+        Returns: number
+      }
+      pos_cashier_max_discount_pct: {
+        Args: never
+        Returns: number
+      }
+      set_stock_single_location: {
+        Args: { _single: boolean }
+        Returns: boolean
+      }
+      stock_single_location: {
+        Args: { _branch_id: string }
+        Returns: boolean
+      }
       set_partner_dividends_paused: {
-        Args: { _partner_id: string; _paused: boolean }
+        Args: { _partner_id: string; _paused: boolean; _share_mode?: string }
         Returns: undefined
       }
       set_partner_managing: {
@@ -7253,6 +7272,7 @@ export type Database = {
           _name: string
           _partner_id: string
           _profit_share_percentage?: number
+          _reset_to_capital?: boolean
         }
         Returns: undefined
       }

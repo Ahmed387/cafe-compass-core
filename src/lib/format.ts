@@ -97,6 +97,10 @@ export function friendlyError(error: unknown, lang: "en" | "ar" = "en"): string 
         ar: "لا يمكن حذف السجلات المالية، يمكن فقط عكسها.",
       },
     ],
+    [/Cannot delete partner/i, {
+      en: "This partner has money history (capital, payouts, tabs or withdrawals), so they can't be deleted. Use Liquidate instead.",
+      ar: "الشريك ده ليه حركات مالية فمينفعش يتمسح. استخدم تصفية الشراكة بدل المسح.",
+    }],
     // Profit payout safety locks.
     [/part of this range was already paid out/i, {
       en: "Part of this date range was already paid out. Pick days that weren't paid yet.",

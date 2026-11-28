@@ -261,11 +261,11 @@ export function ReportsPage() {
       tax_amount: number;
       total: number;
       order_items: Array<{
+        id: string;
         product_name: string;
         size_name: string | null;
         quantity: number;
         line_total: number;
-        unit_cost: number;
         status: string;
       }>;
       order_payments: Array<{ method_key: string; amount: number }>;
@@ -278,7 +278,7 @@ export function ReportsPage() {
       const { data, error } = await supabase
         .from("orders")
         .select(
-          "order_number, status, total, subtotal, discount_amount, created_at, order_items(product_name, size_name, quantity, line_total, unit_cost, status), order_payments(method_key, amount), order_refunds(amount, wallet_amount, status, origin), user_profiles!orders_created_by_fkey(display_name, first_name)",
+          "order_number, status, total, subtotal, discount_amount, created_at, order_items(id, product_name, size_name, quantity, line_total, status), order_payments(method_key, amount), order_refunds(amount, wallet_amount, status, origin), user_profiles!orders_created_by_fkey(display_name, first_name)",
         )
         .eq("branch_id", currentBranchId!)
         .gte("business_date", from)
@@ -309,6 +309,17 @@ export function ReportsPage() {
 
   const fetchItemRows = useCallback(async (): Promise<ItemExportRow[]> => {
     const list = await fetchOrderPages();
+    // Sale-time cost comes from order_item_costs(): the cost columns are hidden from staff
+    // who may not see costs, so it is no longer read with the order lines.
+    const ids = list.flatMap((o) => (o.order_items ?? []).map((i) => i.id));
+    const costs = new Map<string, number>();
+    for (let k = 0; k < ids.length; k += 500) {
+      const { data, error } = await supabase.rpc("order_item_costs" as never, { _ids: ids.slice(k, k + 500) } as never);
+      if (error) throw error;
+      for (const r of (data ?? []) as unknown as Array<{ id: string; unit_cost: number | null }>) {
+        costs.set(r.id, Number(r.unit_cost ?? 0));
+      }
+    }
     return list.flatMap((o) =>
       (o.order_items ?? []).map((i) => ({
         order_number: o.order_number,
@@ -317,7 +328,7 @@ export function ReportsPage() {
         size: i.size_name ?? "",
         quantity: i.quantity,
         line_total: Number(i.line_total),
-        unit_cost: Number(i.unit_cost),
+        unit_cost: costs.get(i.id) ?? 0,
         status: i.status,
       })),
     );
