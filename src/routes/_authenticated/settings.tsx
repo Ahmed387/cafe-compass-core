@@ -157,6 +157,7 @@ function SettingsPage() {
       </Card>
 
       {me?.roleNames.includes("Super Admin") && <ReceiptFooterCard />}
+      {me?.roleNames.includes("Super Admin") && <CashierDiscountCapCard />}
       <h2 className="mb-2 mt-8 text-sm font-semibold text-muted-foreground">{lang === "ar" ? "٢. سياسات الورديات وساعات العمل" : "2. Shift policies & working hours"}</h2>
       <ScheduleCard readOnly={readOnly} />
       <ShiftPolicyCard readOnly={readOnly} />
@@ -465,6 +466,63 @@ function ShiftPolicyCard({ readOnly }: { readOnly: boolean }) {
             {t("common.save")}
           </Button>
         )}
+      </CardContent>
+    </Card>
+  );
+}
+
+// ===== Cashier discount limit (super admin) =====
+function CashierDiscountCapCard() {
+  const { lang } = useI18n();
+  const ar = lang === "ar";
+  const queryClient = useQueryClient();
+  const [pct, setPct] = useState("");
+  const { data: current } = useQuery({
+    queryKey: ["cashier-discount-cap"],
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc("pos_cashier_max_discount_pct");
+      if (error) throw error;
+      return Number(data ?? 20);
+    },
+  });
+  useEffect(() => {
+    if (current !== undefined) setPct(String(current));
+  }, [current]);
+  const save = useMutation({
+    mutationFn: async () => {
+      const value = Number(pct);
+      if (!Number.isFinite(value) || value < 0 || value > 100) {
+        throw new Error(ar ? "اكتب نسبة من 0 لـ 100." : "Enter a percentage from 0 to 100.");
+      }
+      const { error } = await supabase.rpc("set_cashier_max_discount_pct", { _pct: value });
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["cashier-discount-cap"] });
+      toast.success(ar ? "تم حفظ حد خصم الكاشير." : "Cashier discount limit saved.");
+    },
+    onError: (error) => toast.error(friendlyError(error, lang)),
+  });
+  return (
+    <Card className="mb-4">
+      <CardHeader>
+        <CardTitle className="text-base">{ar ? "أقصى خصم للكاشير" : "Cashier discount limit"}</CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        <p className="text-sm text-muted-foreground">
+          {ar
+            ? "أعلى خصم يدوي (نسبة من الأوردر) يقدر الكاشير يعمله من غير مدير. المدير وصاحب المكان مالهمش حد."
+            : "The highest manual discount (as % of the order) a cashier can give without a manager. Managers and the owner have no limit."}
+        </p>
+        <div className="flex items-end gap-2">
+          <div className="space-y-2">
+            <Label htmlFor="cashier-cap">{ar ? "النسبة %" : "Percent %"}</Label>
+            <Input id="cashier-cap" type="number" min="0" max="100" step="1" inputMode="decimal" className="w-32" value={pct} onChange={(e) => setPct(e.target.value)} />
+          </div>
+          <Button onClick={() => save.mutate()} disabled={save.isPending || pct === "" || Number(pct) === current}>
+            {ar ? "حفظ" : "Save"}
+          </Button>
+        </div>
       </CardContent>
     </Card>
   );

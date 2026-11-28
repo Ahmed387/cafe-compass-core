@@ -7048,6 +7048,14 @@ export type Database = {
         Args: { _order_id: string; _table_number: string }
         Returns: undefined
       }
+      set_cashier_max_discount_pct: {
+        Args: { _pct: number }
+        Returns: number
+      }
+      pos_cashier_max_discount_pct: {
+        Args: never
+        Returns: number
+      }
       set_partner_dividends_paused: {
         Args: { _partner_id: string; _paused: boolean; _share_mode?: string }
         Returns: undefined
