@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Plus, Save, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
+import { ItemCombobox, MultiItemPicker } from "@/components/inventory/ItemPicker";
 import { NoPermission, PageHeader } from "@/components/layout/AppShell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -14,7 +15,7 @@ import { formatMoney, friendlyError } from "@/lib/format";
 import { compatibleUnits, defaultEntryUnit, fromStockUnit, toStockUnit, unitLabel } from "./units";
 
 type Line = { key: string; size_id: string; item_id: string; qty: string; unit: string };
-type Inv = { id: string; name: string; unit: string; cost: number; waste: number };
+type Inv = { id: string; name: string; name_en: string; unit: string; cost: number; waste: number };
 
 let seq = 0;
 const k = () => `l${++seq}`;
@@ -40,11 +41,22 @@ export function RecipeMatrixPage() {
       const withRecipe = new Set(r.data.map((x) => x.product_id));
       return {
         products: p.data.map((x) => ({ id: x.id, name: x.name, has: withRecipe.has(x.id) })),
-        inv: inv.data.map((i): Inv => ({ id: i.id, name: i.name_ar || i.name, unit: i.unit, cost: Number(i.cost_per_unit ?? 0), waste: Number(i.waste_pct ?? 0) })),
+        inv: inv.data.map((i): Inv => ({ id: i.id, name: i.name_ar || i.name, name_en: i.name, unit: i.unit, cost: Number(i.cost_per_unit ?? 0), waste: Number(i.waste_pct ?? 0) })),
       };
     },
   });
   const invMap = useMemo(() => new Map((base.data?.inv ?? []).map((i) => [i.id, i])), [base.data]);
+  const pickItems = useMemo(
+    () =>
+      (base.data?.inv ?? []).map((i) => ({
+        id: i.id,
+        name: i.name_en,
+        name_ar: i.name,
+        unit: unitLabel(i.unit),
+        hint: `${formatMoney(i.cost)}/${unitLabel(i.unit)}`,
+      })),
+    [base.data],
+  );
 
   const detail = useQuery({
     queryKey: ["recipe-matrix", productId],
@@ -186,22 +198,21 @@ export function RecipeMatrixPage() {
                       className="flex flex-wrap items-center gap-2 rounded-lg border border-border/60 p-2 md:grid md:border-0 md:p-0"
                       style={{ gridTemplateColumns: rowColumns }}
                     >
-                      <select
-                        className="h-9 w-full min-w-0 rounded-md border bg-background px-2 text-sm"
-                        value={l.item_id}
-                        disabled={!canEdit}
-                        onChange={(e) => {
-                          const ni = invMap.get(e.target.value);
-                          set({ item_id: e.target.value, unit: ni ? defaultEntryUnit(ni.unit) : l.unit });
-                        }}
-                      >
-                        <option value="">— الخامة —</option>
-                        {(base.data?.inv ?? []).map((i) => (
-                          <option key={i.id} value={i.id}>
-                            {i.name} ({formatMoney(i.cost)}/{unitLabel(i.unit)})
-                          </option>
-                        ))}
-                      </select>
+                      {canEdit ? (
+                        <ItemCombobox
+                          items={pickItems}
+                          value={l.item_id}
+                          lang="ar"
+                          placeholder="— الخامة —"
+                          className="h-9 min-w-0"
+                          onChange={(id) => {
+                            const ni = invMap.get(id);
+                            set({ item_id: id, unit: ni ? defaultEntryUnit(ni.unit) : l.unit });
+                          }}
+                        />
+                      ) : (
+                        <span className="truncate text-sm">{inv?.name ?? "—"}</span>
+                      )}
                       {sizes.length > 0 && (
                         <select
                           className="h-9 w-full rounded-md border bg-background px-2 text-sm"
@@ -271,6 +282,20 @@ export function RecipeMatrixPage() {
                   >
                     <Plus className="ml-1 h-4 w-4" /> إضافة خامة
                   </Button>
+                  <MultiItemPicker
+                    items={pickItems}
+                    lang="ar"
+                    buttonLabel="إضافة أكتر من خامة"
+                    onAdd={(ids) =>
+                      setLines((ls) => [
+                        ...ls.filter((x) => x.item_id),
+                        ...ids.map((id) => {
+                          const ni = invMap.get(id);
+                          return { key: k(), size_id: "", item_id: id, qty: "", unit: ni ? defaultEntryUnit(ni.unit) : "g" };
+                        }),
+                      ])
+                    }
+                  />
                   <Button disabled={save.isPending} onClick={() => save.mutate()}>
                     <Save className="ml-1 h-4 w-4" /> حفظ الوصفة
                   </Button>

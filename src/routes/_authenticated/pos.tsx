@@ -1,3 +1,4 @@
+import { searchKey } from "@/lib/item-search";
 import { businessToday } from "@/core/finance/business-dates";
 import { isCashierOnly } from "@/lib/nav-access";
 import { InfoTip } from "@/components/shared/InfoTip";
@@ -686,10 +687,11 @@ function PosPage() {
     toast.success(t("pos.bundleAdded"));
   }
 
-  const searchQ = productSearch.trim().toLowerCase();
+  // Arabic letter variants are folded, so "قهوه" finds "قهوة".
+  const searchQ = searchKey(productSearch);
   const visibleProducts = searchQ
     ? (products.data ?? []).filter((p) =>
-        [p.name, p.name_ar, p.id.slice(0, 8)].some((f) => (f ?? "").toLowerCase().includes(searchQ)),
+        [p.name, p.name_ar, p.id.slice(0, 8)].some((f) => searchKey(f ?? "").includes(searchQ)),
       )
     : categoryId === "offers"
       ? []

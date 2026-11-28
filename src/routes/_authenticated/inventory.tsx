@@ -1,3 +1,5 @@
+import { ItemCombobox } from "@/components/inventory/ItemPicker";
+import { searchKey } from "@/lib/item-search";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { InfoTip } from "@/components/shared/InfoTip";
@@ -314,8 +316,9 @@ function InventoryPage() {
   const stockTerm = useDebounced(stockQuery).trim().toLowerCase();
   const movesTerm = useDebounced(movesQuery).trim().toLowerCase();
 
+  // Arabic letter variants are folded, so "قهوه" finds "قهوة".
   const hit = (term: string, ...values: Array<string | null | undefined>) =>
-    !term || values.some((value) => (value ?? "").toLowerCase().includes(term));
+    !term || values.some((value) => searchKey(value ?? "").includes(searchKey(term)));
 
   const filteredItems = useMemo(
     () =>
@@ -1161,18 +1164,20 @@ function InventoryPage() {
           <div className="grid gap-3">
             <div>
               <Label>{t("inv.item")}</Label>
-              <Select value={moveItem} onValueChange={setMoveItem}>
-                <SelectTrigger className="mt-1">
-                  <SelectValue placeholder={t("inv.selectItem")} />
-                </SelectTrigger>
-                <SelectContent>
-                  {(items.data ?? []).map((i) => (
-                    <SelectItem key={i.id} value={i.id}>
-                      {itemName(i)} ({i.unit})
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <ItemCombobox
+                className="mt-1"
+                items={(items.data ?? []).map((i) => ({
+                  id: i.id,
+                  name: i.name,
+                  name_ar: i.name_ar,
+                  unit: i.unit,
+                  hint: String(stockMap.get(i.id) ?? 0),
+                }))}
+                value={moveItem}
+                onChange={setMoveItem}
+                lang={lang}
+                placeholder={t("inv.selectItem")}
+              />
             </div>
             <div>
               <Label>{t("inv.type")}</Label>

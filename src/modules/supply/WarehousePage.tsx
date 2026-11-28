@@ -1,3 +1,4 @@
+import { searchKey } from "@/lib/item-search";
 import { InfoTip } from "@/components/shared/InfoTip";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
@@ -203,7 +204,7 @@ export function WarehousePage() {
     () =>
       (stock.data ?? []).filter(
         (r) =>
-          r.name.toLowerCase().includes(q.trim().toLowerCase()) &&
+          searchKey(r.name).includes(searchKey(q)) &&
           (onlyLow === "all" || (r.barMin > 0 && r.bar <= r.barMin)),
       ),
     [stock.data, q, onlyLow],
