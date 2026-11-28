@@ -6286,6 +6286,7 @@ export type Database = {
       create_pos_order_with_table: {
         Args: {
           _branch_id: string
+          _client_request_id?: string
           _customer_id?: string
           _customer_name?: string
           _customer_phone?: string
