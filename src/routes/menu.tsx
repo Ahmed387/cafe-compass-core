@@ -11,11 +11,11 @@ import terrace from "@/assets/venue/terrace.jpg";
 import { MenuMusic } from "@/components/menu/MenuMusic";
 import { formatMoney } from "@/lib/format";
 import { CAN_SURCHARGE, softOpeningImage } from "@/lib/soft-opening-catalog";
-import { getMenuOffers, getSoftOpeningCatalog } from "@/lib/soft-opening.functions";
+import { getMenuOffers, getQrMenuCatalog } from "@/lib/soft-opening.functions";
 
 export const Route = createFileRoute("/menu")({
   loader: async () => {
-    const [categories, offers] = await Promise.all([getSoftOpeningCatalog(), getMenuOffers().catch(() => [])]);
+    const [categories, offers] = await Promise.all([getQrMenuCatalog(), getMenuOffers().catch(() => [])]);
     return { categories, offers };
   },
   head: () => ({
@@ -175,7 +175,7 @@ function SoftMenuPage() {
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
                 {category.items.map((item) => (
                   <article key={item.id} className={`group overflow-hidden rounded-md border border-soft-border bg-soft-surface shadow-soft-card transition duration-300 hover:-translate-y-1 hover:border-soft-accent/60 ${item.is_available === false ? "opacity-60 grayscale" : ""}`}>
-                    <div className="relative aspect-square overflow-hidden">{item.is_available === false && <span className="absolute end-2 top-2 z-10 rounded-full bg-destructive px-2.5 py-1 text-xs font-bold text-destructive-foreground shadow-sm">{ar ? "نفد مؤقتاً" : "Sold out"}</span>}<img src={softOpeningImage(item.image_key, item.serve_type)} alt={L(item)} loading="lazy" className="size-full object-cover transition duration-500 group-hover:scale-105" /><div className="absolute inset-x-0 bottom-0 h-1/2 bg-soft-card-fade" />{item.serve_type !== "none" && <div aria-hidden className="pointer-events-none absolute left-1/2 top-[42%] flex size-[19%] -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center" dir="ltr"><span className="font-black leading-none text-black text-[clamp(9px,2.9vw,15px)]" style={{ textShadow: "0 0 2px rgba(255,255,255,0.9), 0 0 5px rgba(255,255,255,0.65)" }}>20s</span><span className="mt-[2px] text-[clamp(3px,0.85vw,5px)] font-bold uppercase leading-none tracking-[0.14em] text-black" style={{ textShadow: "0 0 2px rgba(255,255,255,0.9), 0 0 5px rgba(255,255,255,0.65)" }}>Specialty Coffee</span></div>}</div>
+                    <div className="relative aspect-square overflow-hidden">{item.is_available === false && <span className="absolute end-2 top-2 z-10 rounded-full bg-destructive px-2.5 py-1 text-xs font-bold text-destructive-foreground shadow-sm">{ar ? "نفد مؤقتاً" : "Sold out"}</span>}<img src={item.image_url || softOpeningImage(item.image_key, item.serve_type)} alt={L(item)} loading="lazy" className="size-full object-cover transition duration-500 group-hover:scale-105" /><div className="absolute inset-x-0 bottom-0 h-1/2 bg-soft-card-fade" />{item.serve_type !== "none" && <div aria-hidden className="pointer-events-none absolute left-1/2 top-[42%] flex size-[19%] -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center" dir="ltr"><span className="font-black leading-none text-black text-[clamp(9px,2.9vw,15px)]" style={{ textShadow: "0 0 2px rgba(255,255,255,0.9), 0 0 5px rgba(255,255,255,0.65)" }}>20s</span><span className="mt-[2px] text-[clamp(3px,0.85vw,5px)] font-bold uppercase leading-none tracking-[0.14em] text-black" style={{ textShadow: "0 0 2px rgba(255,255,255,0.9), 0 0 5px rgba(255,255,255,0.65)" }}>Specialty Coffee</span></div>}</div>
                     <div className="p-3"><h3 className="font-bold leading-snug">{L(item)}</h3><p className="mt-1 truncate text-xs text-soft-muted">{S(item)}</p>{item.variants.length ? <div className="mt-3 flex flex-wrap gap-1.5">{item.variants.map((variant) => <span key={variant.id} className="rounded-full border border-soft-border bg-soft-surface-raised px-2 py-1 text-xs"><b>{L(variant)}</b> · {formatMoney(variant.price, "EGP", lang)}</span>)}</div> : <p className="mt-3 font-extrabold text-soft-accent">{formatMoney(item.price, "EGP", lang)}</p>}{item.addons.length > 0 && <p className="mt-2 text-xs text-soft-muted">{item.addons.map((a) => `+ ${L(a)} ${a.price}`).join(" · ")}</p>}{item.serve_type === "cold" && <p className="mt-2 inline-block rounded-full border border-soft-gold/40 px-2 py-0.5 text-[11px] text-soft-gold">{ar ? `متاح في كان +${CAN_SURCHARGE}` : `Available in can +${CAN_SURCHARGE}`}</p>}</div>
                   </article>
                 ))}

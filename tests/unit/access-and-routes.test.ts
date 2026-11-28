@@ -24,7 +24,10 @@ test("every page in the role map really exists", () => {
 test("every hub tab and hub entry is a real page", () => {
   for (const hub of HUBS) {
     assert.ok(routeExists(hub.path), `hub ${hub.id} → ${hub.path}`);
-    for (const tab of hub.tabs) assert.ok(routeExists(tab.to), `hub ${hub.id} tab → ${tab.to}`);
+    for (const tab of hub.tabs) {
+      assert.ok(routeExists(tab.to), `hub ${hub.id} tab → ${tab.to}`);
+      for (const child of tab.children ?? []) assert.ok(routeExists(child.to), `hub ${hub.id} ${tab.to} → ${child.to}`);
+    }
   }
   assert.ok(existsSync(new URL("../../src/routes/menu.tsx", import.meta.url)), "public menu page");
 });
@@ -72,4 +75,14 @@ test("a silent partner never sees salaries or the treasury, even with the Partne
   assert.ok(personalAccess(me, access, "/pnl"));
   // A Super Admin override wins over the tier.
   assert.ok(personalAccess({ ...me, navOverrides: { "/hr": true } }, access, "/hr"));
+});
+
+test("navigation shows 15 main pages, and every merged page is still reachable", () => {
+  const main = HUBS.flatMap((hub) => hub.tabs);
+  assert.equal(main.length, 15, main.map((t) => t.to).join(", "));
+  const reachable = new Set(main.flatMap((t) => [t.to, ...(t.children ?? []).map((c) => c.to)]));
+  for (const page of ["/refunds", "/warehouse", "/recipes", "/addons", "/partners", "/partner-tabs", "/roles", "/qr", "/audit", "/guide"]) {
+    assert.ok(reachable.has(page), `${page} lost from navigation`);
+    assert.equal(hubForPath(page) !== undefined, true, `${page} has no hub`);
+  }
 });

@@ -36,7 +36,8 @@ export function SoldOutToggle({
     onError: (error) => toast.error(friendlyError(error)),
   });
 
-  const text = available ? (ar ? "نفد مؤقتاً" : "Sold out") : ar ? "إتاحة" : "Restock";
+  // This is an action, not a status: on an available product it must not read like "sold out".
+  const text = available ? (ar ? "علّمه إنه خلص" : "Mark sold out") : ar ? "رجّعه متاح" : "Back in stock";
   return (
     <button
       type="button"
@@ -49,12 +50,12 @@ export function SoldOutToggle({
       title={text}
       className={`absolute start-2 top-2 z-10 inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-bold shadow-sm transition disabled:opacity-60 ${
         available
-          ? "bg-background/90 text-destructive hover:bg-destructive hover:text-destructive-foreground"
+          ? "bg-background/80 text-muted-foreground opacity-70 hover:bg-destructive hover:text-destructive-foreground hover:opacity-100 group-hover:opacity-100"
           : "bg-primary text-primary-foreground hover:opacity-90"
       }`}
     >
       {available ? <Ban className="size-3.5" /> : <RotateCcw className="size-3.5" />}
-      {text}
+      <span className={available ? "hidden group-hover:inline" : undefined}>{text}</span>
     </button>
   );
 }

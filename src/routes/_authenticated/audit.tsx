@@ -21,6 +21,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { supabase } from "@/integrations/supabase/client";
+import { Button } from "@/components/ui/button";
 import { useAuth } from "@/lib/auth";
 import { auditLabels } from "@/lib/audit-labels";
 import { formatDateTime } from "@/lib/format";
@@ -43,9 +44,11 @@ function AuditPage() {
   const { can } = useAuth();
   const [search, setSearch] = useState("");
   const [moduleFilter, setModuleFilter] = useState("all");
+  const [limit, setLimit] = useState(200);
 
-  const { data } = useQuery({
-    queryKey: ["audit-logs"],
+  const { data, isFetching } = useQuery({
+    queryKey: ["audit-logs", limit],
+    placeholderData: (prev) => prev,
     enabled: can("audit.view"),
     queryFn: async () => {
       const { data, error } = await supabase
@@ -54,7 +57,7 @@ function AuditPage() {
           "id, action, module, entity_type, entity_id, created_at, reason, user_id, user_profiles(display_name, first_name, last_name)",
         )
         .order("created_at", { ascending: false })
-        .limit(200);
+        .limit(limit);
       if (error) throw error;
       return data ?? [];
     },
@@ -62,7 +65,7 @@ function AuditPage() {
 
   const rows = useMemo(() => data ?? [], [data]);
 
-  const labels = auditLabels(t);
+  const labels = auditLabels(t, lang === "ar" ? "ar" : "en");
   const actionLabel = labels.action;
   const moduleLabel = labels.module;
   const entityLabel = labels.entity;
@@ -189,6 +192,13 @@ function AuditPage() {
                   ))}
                 </TableBody>
               </Table>
+            </div>
+          )}
+          {rows.length >= limit && (
+            <div className="mt-3 flex justify-center">
+              <Button variant="outline" disabled={isFetching} onClick={() => setLimit((n) => n + 500)}>
+                {lang === "ar" ? `اعرض أقدم (معروض آخر ${rows.length.toLocaleString("ar-EG")} حركة)` : `Show older (showing latest ${rows.length})`}
+              </Button>
             </div>
           )}
         </>

@@ -12,10 +12,17 @@ import { WasteLogDialog } from "@/modules/supply/WasteLogDialog";
 import { WASTE_BEARERS, type WasteBearer } from "@/modules/supply/WasteBearerPicker";
 import { useStaffCandidates } from "@/modules/operations/shift-workflow";
 import { useEffect, useMemo, useState } from "react";
-import { ArrowLeftRight, Pencil, Plus, Power, Search, Trash2, X } from "lucide-react";
+import { ArrowLeftRight, MoreHorizontal, Pencil, Plus, Power, Search, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 
 import { EmptyState, NoPermission, PageHeader } from "@/components/layout/AppShell";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -568,19 +575,6 @@ function InventoryPage() {
         description={t("inv.subtitle")}
         action={
           <div className="flex flex-wrap gap-2">
-            {canWipe && (
-              <Button
-                variant="outline"
-                className="border-destructive text-destructive hover:bg-destructive/10"
-                onClick={() => {
-                  setWipeWord("");
-                  setWipeDialog(true);
-                }}
-              >
-                <Trash2 className="me-2 h-4 w-4" />
-                {t("inv.wipeAll")}
-              </Button>
-            )}
             {canAdjust && (
               <Button
                 variant="outline"
@@ -626,6 +620,30 @@ function InventoryPage() {
               >
                 {t("inv.newMovement")}
               </Button>
+            )}
+            {canWipe && (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="ghost" size="icon" aria-label={lang === "ar" ? "أدوات متقدمة" : "Advanced tools"}>
+                    <MoreHorizontal className="h-4 w-4" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuLabel className="text-xs text-muted-foreground">
+                    {lang === "ar" ? "أدوات متقدمة" : "Advanced tools"}
+                  </DropdownMenuLabel>
+                  <DropdownMenuItem
+                    className="text-destructive focus:text-destructive"
+                    onSelect={() => {
+                      setWipeWord("");
+                      setWipeDialog(true);
+                    }}
+                  >
+                    <Trash2 className="me-2 h-4 w-4" />
+                    {t("inv.wipeAll")}
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
             )}
           </div>
         }

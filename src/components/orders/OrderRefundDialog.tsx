@@ -8,7 +8,7 @@ import {
   Trash2,
   type LucideIcon,
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
 import type { OrderDetails } from "@/components/orders/OrderDetailsDialog";
@@ -173,6 +173,18 @@ export function OrderRefundDialog({
   const walletPaid = payments
     .filter((p) => normalizeTender(p.method_key) === "points")
     .reduce((sum, p) => sum + Number(p.amount), 0);
+  // How the bill was paid, per refund-able tender (cash / InstaPay / wallet).
+  const paidBy = new Map<string, number>();
+  for (const p of payments) {
+    const k = normalizeTender(p.method_key);
+    if (k === "cash" || k === "instapay" || k === "wallet") paidBy.set(k, (paidBy.get(k) ?? 0) + Number(p.amount));
+  }
+  const tenders = [...paidBy.entries()].filter(([, amount]) => amount > 0).sort((a, b) => b[1] - a[1]);
+  const mainTender = tenders[0]?.[0] ?? "cash";
+  // Refund the way the customer paid: an InstaPay bill must not default to taking cash out of the drawer.
+  useEffect(() => {
+    if (open) setMethod(mainTender);
+  }, [open, order?.id, mainTender]);
   const cashLeft = Math.max(0, paidTotal - walletPaid - (prior.data?.refundedCash ?? 0));
   const walletLeft = Math.max(0, walletPaid - (prior.data?.refundedWallet ?? 0));
   const refundable = cashLeft + walletLeft;
@@ -450,6 +462,17 @@ export function OrderRefundDialog({
                 <option value="instapay">InstaPay</option>
                 <option value="wallet">{ar ? "محفظة إلكترونية" : "Wallet"}</option>
               </select>
+              {tenders.length > 1 && (
+                <p role="status" className="text-xs text-amber-700 dark:text-amber-400">
+                  {ar ? "الفاتورة مدفوعة: " : "This bill was paid "}
+                  {tenders
+                    .map(([k, amount]) => `${k === "cash" ? (ar ? "كاش" : "cash") : k === "instapay" ? "InstaPay" : ar ? "محفظة" : "wallet"} ${formatMoney(amount, currency, lang)}`)
+                    .join(" + ")}
+                  {ar
+                    ? ". المرتجع كله بيطلع بالطريقة اللي تختارها، فلو اخترت كاش المبلغ كله هيتخصم من الدرج."
+                    : ". The whole refund goes out by the method you pick, so choosing cash takes all of it from the drawer."}
+                </p>
+              )}
             </div>
             <div className="flex flex-col gap-1.5">
               <span className="text-xs text-muted-foreground">

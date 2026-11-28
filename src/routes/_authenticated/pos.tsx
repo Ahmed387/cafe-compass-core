@@ -4,9 +4,9 @@ import { InfoTip } from "@/components/shared/InfoTip";
 import { ShiftPaymentBreakdown } from "@/modules/operations/ShiftLedgerKpis";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { Banknote, Calculator, CircleAlert, Coins, Minus, Plus, Printer, ReceiptText, Search, ShieldCheck, ShoppingCart, TicketPercent, UserPlus, Users, Wallet, X } from "lucide-react";
+import { Banknote, Calculator, CircleAlert, Coins, Minus, PackageOpen, Plus, Printer, ReceiptText, Search, ShieldCheck, ShoppingCart, TicketPercent, UserPlus, Users, Wallet, X } from "lucide-react";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { EmptyState, NoPermission, PageHeader } from "@/components/layout/AppShell";
@@ -62,6 +62,7 @@ import { addTender, singleTender, summarizePayments, toServerPayments, type Tend
 import { toggleExtraOnOneUnit } from "@/modules/operations/cart-extras";
 import { SoldOutToggle } from "@/modules/operations/SoldOutToggle";
 import { BarLowStockAlert, LowStockCardBadge, useBarLowStock } from "@/modules/supply/bar-low-stock";
+import { BarReceiveDialog } from "@/modules/supply/BarReceiveDialog";
 import { splitRefundStats } from "@/core/finance/cancellations";
 import {
   ShiftExpenseDialog,
@@ -198,6 +199,8 @@ function PosPage() {
   const tableMissing = orderType === "dine_in" && !tableNumber.trim();
   const [discount, setDiscount] = useState("");
   const [discountReason, setDiscountReason] = useState("");
+  // The server refuses a manual discount without a reason; say so before the payment dialog opens.
+  const discountReasonMissing = Number(discount) > 0 && !discountReason.trim();
   const [discountMode, setDiscountMode] = useState<"amount" | "percent">("amount");
   const [orderNote, setOrderNote] = useState("");
   const [customerName, setCustomerName] = useState("");
@@ -728,6 +731,16 @@ function PosPage() {
   const cashLine = payRows.find((row) => row.methodKey === "cash") ?? null;
   const cashDue = Number(cashLine?.amount) || 0;
   const change = Math.max(0, (Number(cashReceived) || 0) - cashDue);
+  // "Cash received" follows the cash share of a split bill until the cashier types it, so a 20 cash +
+  // 14 InstaPay split doesn't show the full 34 as received and 14 as change to hand back.
+  const cashReceivedTyped = useRef(false);
+  useEffect(() => {
+    if (!cashLine || cashReceivedTyped.current) return;
+    setCashReceived(cashDue > 0 ? cashDue.toFixed(2) : "");
+  }, [cashLine, cashDue]);
+  useEffect(() => {
+    if (!payOpen) cashReceivedTyped.current = false;
+  }, [payOpen]);
 
   function resetOrder() {
     setCart([]);
@@ -1452,6 +1465,7 @@ function PosPage() {
   });
 
   const barLow = useBarLowStock(currentBranchId);
+  const [barReceiveOpen, setBarReceiveOpen] = useState(false);
   if (!canUse) return <NoPermission message={t("common.noAccess")} />;
 
   return (
@@ -1477,8 +1491,19 @@ function PosPage() {
                 </Badge>
                 <InfoTip title="الوردية">الوردية هي فترة شغلك على الكاشير. بتفتحها في الأول وتكتب الفلوس اللي في الدرج، وكل البيع بيتسجل عليها. وفي الآخر تقفلها وتعدّ الدرج، والسيستم يقولك لو فيه عجز أو زيادة.</InfoTip>
               </span>
+              {(can("expenses.create") || isSuperAdmin) && (
+                <Button className="font-semibold" variant="secondary" onClick={() => setExpenseOpen(true)}>
+                  <Wallet className="size-4" />
+                  {lang === "ar" ? "مصروف من الدرج" : "Drawer expense"}
+                </Button>
+              )}
+              <Button variant="outline" onClick={() => setBarReceiveOpen(true)}>
+                <PackageOpen className="size-4" />
+                {lang === "ar" ? "استلام البار" : "Receive at bar"}
+              </Button>
               <Button
-                variant="destructive"
+                variant="outline"
+                className="border-destructive/40 text-destructive hover:bg-destructive/10"
                 disabled={cart.length === 0 || emergencyBypass.isPending}
                 onClick={() => emergencyBypass.mutate()}
               >
@@ -1489,12 +1514,6 @@ function PosPage() {
                 <Users className="size-4" />
                 {lang === "ar" ? "تعديل طاقم الوردية" : "Edit shift staff"}
               </Button>
-              {(can("expenses.create") || isSuperAdmin) && (
-                <Button variant="outline" onClick={() => setExpenseOpen(true)}>
-                  <Wallet className="size-4" />
-                  {lang === "ar" ? "مصروف من الدرج" : "Drawer expense"}
-                </Button>
-              )}
               {can("shifts.close") && (
                 <Button
                   variant="outline"
@@ -1518,7 +1537,13 @@ function PosPage() {
           )
         }
       />
-      <BarLowStockAlert items={barLow.items} showLink={can("inventory.view") || isSuperAdmin} />
+      <BarLowStockAlert
+        items={barLow.items}
+        showLink={can("inventory.view") || isSuperAdmin}
+        // With a shift open the shift bar already has "Receive at bar"; one button is enough.
+        onReceive={shift.data ? undefined : () => setBarReceiveOpen(true)}
+      />
+      <BarReceiveDialog open={barReceiveOpen} onOpenChange={setBarReceiveOpen} />
 
 
       {shift.data && currentBranchId && (
@@ -1804,7 +1829,7 @@ function PosPage() {
                                           (s) =>
                                             `${label(s.name, s.name_ar)}${
                                               Number(s.price_delta)
-                                                ? ` (+${Number(s.price_delta)})`
+                                                ? ` (${Number(s.price_delta) > 0 ? "+" : "−"}${Math.abs(Number(s.price_delta))})`
                                                 : ""
                                             }`,
                                         )
@@ -1910,7 +1935,7 @@ function PosPage() {
             <CardContent className="flex min-h-0 flex-1 flex-col p-0">
               <div className="shrink-0 border-b px-2 py-1.5">
                 <Label className="mb-1 block text-[10px] text-muted-foreground">
-                  {lang === "ar" ? "اسم الزبون (إلزامي)" : "Customer name (required)"}
+                  {lang === "ar" ? "اسم الزبون (اختياري)" : "Customer name (optional)"}
                 </Label>
                 {!customerToolsOpen && (customer || customerName.trim()) ? (
                   <div className="flex h-8 items-center justify-between gap-1 rounded-md bg-secondary/60 px-2 text-xs">
@@ -2369,24 +2394,22 @@ function PosPage() {
                     cart.length === 0 ||
                     !can("pos.create_order") ||
                     startPayment.isPending ||
-                    (!customerName.trim() && !customer && !partnerId) ||
-                    tableMissing
+                    tableMissing ||
+                    discountReasonMissing
                   }
 
                   onClick={() => startPayment.mutate()}
                 >
                   {lang === "ar" ? "الدفع والتسديد" : "Pay & settle"}
                 </Button>
-                {!customerName.trim() && !customer && !partnerId && cart.length > 0 && (
-                  <p className="text-center text-xs font-medium text-destructive">
-                    {lang === "ar"
-                      ? "اكتب اسم الزبون قبل الدفع"
-                      : "Enter the customer name before paying"}
-                  </p>
-                )}
                 {tableMissing && cart.length > 0 && (
                   <p className="text-center text-xs font-medium text-destructive">
                     {lang === "ar" ? "اكتب رقم الترابيزة قبل الدفع" : "Enter the table number before paying"}
+                  </p>
+                )}
+                {discountReasonMissing && cart.length > 0 && (
+                  <p className="text-center text-xs font-medium text-destructive">
+                    {lang === "ar" ? "اكتب سبب الخصم قبل الدفع" : "Enter the discount reason before paying"}
                   </p>
                 )}
                 {lastOrder && (
@@ -2475,7 +2498,7 @@ function PosPage() {
                         >
                           {label(option.name, option.name_ar)}
                           {Number(option.price_delta) !== 0 &&
-                            ` (+${formatMoney(option.price_delta, currency, lang)})`}
+                            ` (${Number(option.price_delta) > 0 ? "+" : "−"}${formatMoney(Math.abs(Number(option.price_delta)), currency, lang)})`}
                         </Button>
                       ))}
                   </div>
@@ -2521,7 +2544,8 @@ function PosPage() {
                       >
                         <span className="font-bold">{label(option.name, option.name_ar)}</span>
                         <span className="text-xs tabular-nums opacity-80">
-                          +{formatMoney(Number(option.price_delta), currency, lang)}
+                          {Number(option.price_delta) >= 0 ? "+" : "−"}
+                          {formatMoney(Math.abs(Number(option.price_delta)), currency, lang)}
                         </span>
                       </Button>
                     );
@@ -2776,7 +2800,10 @@ function PosPage() {
                   id="paid"
                   inputMode="decimal"
                   value={cashReceived}
-                  onChange={(e) => setCashReceived(e.target.value)}
+                  onChange={(e) => {
+                    cashReceivedTyped.current = true;
+                    setCashReceived(e.target.value);
+                  }}
                 />
                 <p className="text-sm text-muted-foreground">
                   {t("pos.change")}: {formatMoney(change, currency, lang)}

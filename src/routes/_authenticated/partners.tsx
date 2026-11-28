@@ -103,6 +103,8 @@ function PartnersPage() {
   const [statementFor, setStatementFor] = useState<PartnerRow | null>(null);
   const [liquidationFor, setLiquidationFor] = useState<LiquidationPartner | null>(null);
   const [deleteFor, setDeleteFor] = useState<{ id: string; name: string } | null>(null);
+  // Pausing a partner's dividends changes who gets paid at the next payout: ask before doing it.
+  const [pauseFor, setPauseFor] = useState<{ id: string; name: string; paused: boolean } | null>(null);
 
   const { data } = useQuery({
     queryKey: ["partners"],
@@ -568,7 +570,7 @@ function PartnersPage() {
                                     className="h-8 w-8"
                                     aria-label={pauseLabel}
                                     disabled={togglePause.isPending}
-                                    onClick={() => togglePause.mutate({ id: partner.id, paused: !partner.dividends_paused })}
+                                    onClick={() => setPauseFor({ id: partner.id, name: partner.name, paused: !partner.dividends_paused })}
                                   >
                                     {partner.dividends_paused ? <PlayCircle /> : <PauseCircle />}
                                   </Button>
@@ -708,6 +710,42 @@ function PartnersPage() {
             <div className="space-y-2"><Label>{lang === "ar" ? "نسبة الأرباح %" : "Profit share %"}</Label><Input type="number" min="0" max="100" step="0.0001" value={editPartner?.share ?? ""} onChange={(event) => setEditPartner((current) => current ? { ...current, share: event.target.value } : current)} /><p className="text-xs text-muted-foreground">{lang === "ar" ? "لو غيّرت النسبة، باقي الشركاء هيتعدلوا بنفس نسبهم لبعض عشان المجموع يفضل ١٠٠٪. لو سبتها فاضية، كل الشركاء يرجعوا لنسبهم من رأس المال." : "Changing it moves the other partners in proportion so the total stays 100%. Leave it empty to put every partner back on capital shares."}</p></div>
           </div>
           <DialogFooter><Button onClick={() => updatePartner.mutate()} disabled={!editPartner?.name.trim() || updatePartner.isPending}>{t("common.save")}</Button></DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={Boolean(pauseFor)} onOpenChange={(value) => !value && setPauseFor(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>
+              {pauseFor?.paused
+                ? lang === "ar" ? `إيقاف أرباح «${pauseFor?.name}»؟` : `Pause dividends for "${pauseFor?.name}"?`
+                : lang === "ar" ? `استئناف أرباح «${pauseFor?.name}»؟` : `Resume dividends for "${pauseFor?.name}"?`}
+            </DialogTitle>
+          </DialogHeader>
+          <p className="text-sm text-muted-foreground">
+            {pauseFor?.paused
+              ? lang === "ar"
+                ? "توزيع أرباح الشريك ده هيتوقف لحد ما تستأنفه. رأس ماله ونسبته زي ما هم."
+                : "This partner's dividends stop until you resume them. Their capital and share stay the same."
+              : lang === "ar"
+                ? "الشريك هيرجع ياخد نصيبه من التوزيعات الجاية."
+                : "The partner takes their share again from the next payout."}
+          </p>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setPauseFor(null)}>
+              {lang === "ar" ? "إلغاء" : "Cancel"}
+            </Button>
+            <Button
+              variant={pauseFor?.paused ? "destructive" : "default"}
+              disabled={togglePause.isPending}
+              onClick={() =>
+                pauseFor &&
+                togglePause.mutate({ id: pauseFor.id, paused: pauseFor.paused }, { onSuccess: () => setPauseFor(null) })
+              }
+            >
+              {pauseFor?.paused ? (lang === "ar" ? "أيوه، أوقف" : "Yes, pause") : lang === "ar" ? "أيوه، استأنف" : "Yes, resume"}
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
 

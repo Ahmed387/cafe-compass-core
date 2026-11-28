@@ -18,6 +18,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { supabase } from "@/integrations/supabase/client";
 import { formatMoney, friendlyError } from "@/lib/format";
+import { jobTitleLabel } from "@/lib/job-titles";
 
 type Lang = "ar" | "en";
 export type StaffOption = { id: string; name: string; job_title: string | null };
@@ -93,7 +94,7 @@ export function StaffPicker({
               }
             />
             <span className="font-medium">{person.name}</span>
-            {person.job_title && <span className="text-xs text-muted-foreground">· {person.job_title}</span>}
+            {person.job_title && <span className="text-xs text-muted-foreground">· {jobTitleLabel(person.job_title, lang)}</span>}
           </label>
         );
       })}

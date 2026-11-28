@@ -70,6 +70,9 @@ export function PayoutWizard({
   const [fundOn, setFundOn] = useState(false);
   const [fundText, setFundText] = useState("0");
   const [notes, setNotes] = useState("");
+  /** The range reaches into a month that hasn't ended: salaries and late expenses may still be missing. */
+  const runningMonth = to.slice(0, 7) === businessToday().slice(0, 7);
+  const [ackRunning, setAckRunning] = useState(false);
 
   useEffect(() => {
     if (!open) return;
@@ -79,6 +82,7 @@ export function PayoutWizard({
     setFundOn(false);
     setFundText("0");
     setNotes("");
+    setAckRunning(false);
   }, [open, defaultFrom, suggestedTo]);
 
   const fund = fundOn ? Math.max(Number(fundText) || 0, 0) : 0;
@@ -182,6 +186,22 @@ export function PayoutWizard({
                 ? "اختار أي فترة، حتى لو شهر واحد. كل وردية بتتحسب على يوم فتحها. اقترحنا عليك تبدأ من اليوم اللي بعد آخر توزيع عشان مفيش يوم يتوزع مرتين."
                 : "Pick any period, even a single month. Each shift counts on the day it opened. We suggest starting right after the last payout so no day is paid twice."}
             </p>
+            {runningMonth && (
+              <div className="space-y-2 rounded-xl border border-warning/50 bg-warning/10 p-3 text-sm">
+                <p className="font-semibold">
+                  {ar ? "الفترة دي فيها أيام من الشهر الحالي، والشهر لسه ماخلصش" : "This range includes the current month, which hasn't ended"}
+                </p>
+                <p className="text-xs leading-6 text-muted-foreground">
+                  {ar
+                    ? "المرتبات وباقي مصروفات الشهر غالبًا لسه متسجلتش، فالربح هنا أعلى من الحقيقي. الأفضل تستنى لحد أول الشهر الجاي، أو تختار «الشهر اللي فات»."
+                    : "Salaries and late expenses are usually not recorded yet, so profit here is overstated. Wait for the month to end, or pick «Last month»."}
+                </p>
+                <label className="flex items-center gap-2 text-xs font-medium">
+                  <input type="checkbox" className="size-4 accent-primary" checked={ackRunning} onChange={(e) => setAckRunning(e.target.checked)} />
+                  {ar ? "فاهم، وعاوز أوزع قبل ما الشهر يخلص" : "I understand and want to pay out before the month ends"}
+                </label>
+              </div>
+            )}
             {p && <PeriodSummary pnl={p.pnl} money={money} lang={lang} />}
             {p && (
               <div className="grid gap-2 sm:grid-cols-3">
@@ -333,7 +353,7 @@ export function PayoutWizard({
           </Button>
           {step < 3 ? (
             <Button
-              disabled={!p || stale || (step === 1 ? rangeBlockers.length > 0 : blockers.length > 0)}
+              disabled={!p || stale || (step === 1 ? rangeBlockers.length > 0 || (runningMonth && !ackRunning) : blockers.length > 0)}
               onClick={() => setStep((s) => s + 1)}
             >
               {ar ? "التالي" : "Next"}

@@ -5,10 +5,10 @@ import {
   AccordionItem,
   AccordionTrigger,
 } from "@/components/ui/accordion";
-import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { NoPermission, PageHeader } from "@/components/layout/AppShell";
 import { useAuth } from "@/lib/auth";
+import { useHubAccess } from "@/modules/shell/use-hub-access";
 
 export const Route = createFileRoute("/_authenticated/guide")({
   head: () => ({
@@ -32,6 +32,8 @@ export const Route = createFileRoute("/_authenticated/guide")({
 
 type Section = {
   tab: string;
+  /** The page this section explains; the section shows only to people who can open it. */
+  to: string;
   what: string;
   how: string[];
   example: string;
@@ -41,6 +43,7 @@ type Section = {
 const SECTIONS: Section[] = [
   {
     tab: "لوحة التحكم (Dashboard)",
+    to: "/dashboard",
     what: "أول شاشة بتفتح. بتوريك نبضة الكافيه من أول الشهر لحد النهارده: الإيراد، صافي الربح، مصاريف التشغيل، وآخر التغييرات.",
     how: [
       "افتحها الصبح قبل ما تفتح الكافيه وبص على الكروت فوق.",
@@ -52,6 +55,7 @@ const SECTIONS: Section[] = [
   },
   {
     tab: "الكاشير (POS)",
+    to: "/pos",
     what: "شاشة البيع. منها بتفتح وردية، تعمل فواتير، تحصّل كاش أو محفظة، وتربط الفاتورة بعميل ومحفظة الكاش باك بتاعته.",
     how: [
       "أول حاجة: «فتح وردية» وتكتب الكاش اللي في الدرور بداية اليوم.",
@@ -66,6 +70,7 @@ const SECTIONS: Section[] = [
   },
   {
     tab: "الأوردرات (Orders)",
+    to: "/orders",
     what: "أرشيف كل الفواتير. منها بتشوف تفاصيل أي فاتورة، تطبعها تاني، وتعمل مرتجع أو إلغاء صنف.",
     how: [
       "دوس على الفاتورة تشوف الأصناف والدفعات.",
@@ -77,6 +82,7 @@ const SECTIONS: Section[] = [
   },
   {
     tab: "المنيو (Menu)",
+    to: "/menu-studio",
     what: "كل المنتجات والأقسام والأسعار والصور والإضافات (Modifiers) والوصفة بتاعة كل منتج.",
     how: [
       "ضيف قسم الأول (قهوة ساخنة، باردة، حلويات...) بعدين المنتجات جواه.",
@@ -90,6 +96,7 @@ const SECTIONS: Section[] = [
   },
   {
     tab: "المخزون (Inventory)",
+    to: "/inventory",
     what: "أرصدة الخام، الهالك (Waste)، والجرد، وتنبيهات النقص.",
     how: [
       "شوف عمود الرصيد الحالي وحد النقص لكل صنف.",
@@ -102,6 +109,7 @@ const SECTIONS: Section[] = [
   },
   {
     tab: "المشتريات (Purchases)",
+    to: "/purchases",
     what: "الموردين وفواتير الشراء. أي بضاعة داخلة لازم تدخل من هنا.",
     how: [
       "ضيف المورد مرة واحدة، بعدين اعمل له فاتورة شراء بالأصناف والكميات والأسعار.",
@@ -115,6 +123,7 @@ const SECTIONS: Section[] = [
   },
   {
     tab: "المالية (Finance)",
+    to: "/money",
     what: "المصاريف، الرواتب، السلف، وحساب الأرباح والخسائر.",
     how: [
       "سجّل كل مصروف (إيجار، كهربا، صيانة) بتاريخه وقسمه.",
@@ -126,6 +135,7 @@ const SECTIONS: Section[] = [
   },
   {
     tab: "الحضور (Attendance)",
+    to: "/hr",
     what: "حضور وغياب الموظفين والسلف اللي بتتخصم من الراتب.",
     how: [
       "تسجيل حضور وانصراف لكل موظف.",
@@ -135,6 +145,7 @@ const SECTIONS: Section[] = [
   },
   {
     tab: "QR والمنيو العام",
+    to: "/qr",
     what: "منيو للعميل يفتحه من موبايله بالـ QR، وطباعة لاصقات/باركود.",
     how: ["اطبع QR الفرع وحطه على الترابيزات.", "أي تعديل في المنيو بيظهر للعميل فوراً."],
     example:
@@ -142,6 +153,7 @@ const SECTIONS: Section[] = [
   },
   {
     tab: "العملاء والكاش باك",
+    to: "/loyalty",
     what: "العملاء ومحافظ الكاش باك. السوبر أدمن بيحدد القاعدة: كل ما العميل يصرف مبلغ معين، بياخد مبلغ ثابت في محفظته.",
     how: [
       "لكل عميل كود (زي C-00001) وباركود يفتح صفحته ويشوف رصيده وفاضله قد إيه للمكافأة الجاية.",
@@ -154,6 +166,7 @@ const SECTIONS: Section[] = [
   },
   {
     tab: "التحليلات (Analytics)",
+    to: "/insights",
     what: "أكتر المنتجات مبيعاً، وأقلها حركة، واقتراحات تسويقية مبنية على السعر والتكلفة.",
     how: [
       "شوف Best Sellers لتعرف تزوّد مخزون إيه.",
@@ -164,6 +177,7 @@ const SECTIONS: Section[] = [
   },
   {
     tab: "التقارير (Reports)",
+    to: "/insights",
     what: "المبيعات والأرباح بالفلاتر الزمنية، صافي بعد الضرايب والمرتجعات.",
     how: [
       "اختار الفترة، وقارن الأسبوع باللي قبله.",
@@ -174,6 +188,7 @@ const SECTIONS: Section[] = [
   },
   {
     tab: "المستخدمين (Users)",
+    to: "/hr",
     what: "إضافة موظفين، إداراتهم، وصفحة تفاصيل لكل موظف.",
     how: [
       "«موظف جديد» → بياناته + صورة البطاقة (إجبارية) + اختار له دور أو أكتر.",
@@ -185,6 +200,7 @@ const SECTIONS: Section[] = [
   },
   {
     tab: "الأدوار والصلاحيات (Roles)",
+    to: "/roles",
     what: "بتحدد مين يشوف إيه ويعمل إيه. أخطر تابة في السيستم.",
     how: [
       "مصفوفة الإجراءات الحساسة: فعّل أو اقفل كل إجراء لكل دور (سوبر أدمن / مدير / كاشير).",
@@ -194,12 +210,14 @@ const SECTIONS: Section[] = [
   },
   {
     tab: "الشركاء (Partners)",
+    to: "/partners",
     what: "الشركاء ونِسبهم ورأس المال وتوزيع الأرباح.",
     how: ["ضيف الشريك ونسبته، وسجّل مساهمته في رأس المال.", "المساهمة بتتسجل في حسابه أوتوماتيك."],
     example: "مثال: شريك ٤٠٪ حط ٥٠ ألف. لو ربح الشهر ٢٠ ألف، نصيبه ٨ آلاف.",
   },
   {
     tab: "قائمة الدخل وتوزيع الأرباح",
+    to: "/pnl",
     what: "مفيش فترات بتتقفل خلاص. بتختار أي من يوم لحد يوم وتشوف الربح في ساعتها، والسوبر أدمن يوزّع الأرباح لأي فترة.",
     how: [
       "من «قائمة الدخل» اختار التواريخ: هتشوف المبيعات والتكلفة والمصاريف والرواتب وصافي الربح، والقطاعات التلاتة.",
@@ -211,6 +229,7 @@ const SECTIONS: Section[] = [
   },
   {
     tab: "سجل التغييرات (Audit Log)",
+    to: "/audit",
     what: "كل حركة حصلت في السيستم: مين، عمل إيه، إمتى، وليه.",
     how: [
       "فلتر بالمستخدم أو نوع الحركة أو التاريخ.",
@@ -221,6 +240,7 @@ const SECTIONS: Section[] = [
   },
   {
     tab: "الإعدادات (Settings)",
+    to: "/settings",
     what: "اسم الكافيه، العملة، مواعيد الشغل، وتنبيه الوردية المنسية.",
     how: [
       "حدد مواعيد فتح وقفل الشغل — السيستم يبني عليها التنبيهات.",
@@ -242,10 +262,14 @@ const ROUTINE = [
 
 function GuidePage() {
   const { me } = useAuth();
+  const { hubs, ready } = useHubAccess();
   const isSuperAdmin = me?.roleNames.includes("Super Admin") ?? false;
+  // Everyone gets the guide, but only for the pages they can actually open.
+  const allowed = new Set(hubs.flatMap((h) => h.tabs.flatMap((t) => [t.to, ...(t.children ?? []).map((c) => c.to)])));
+  const sections = isSuperAdmin ? SECTIONS : SECTIONS.filter((s) => allowed.has(s.to));
 
-  if (!isSuperAdmin) {
-    return <NoPermission message="الصفحة دي للسوبر أدمن فقط." />;
+  if (!me || (ready && sections.length === 0)) {
+    return <NoPermission message="مفيش شرح لصفحات متاحة ليك." />;
   }
 
   return (
@@ -253,30 +277,27 @@ function GuidePage() {
       <PageHeader
         title="دليل استخدام السيستم"
         description="كل تابة بتعمل إيه، وإزاي تستخدمها، ومثال عملي — بالعامية."
-        action={
-          <Badge variant="secondary" className="h-7">
-            للسوبر أدمن فقط
-          </Badge>
-        }
       />
 
+      {isSuperAdmin && (
       <Card className="mb-6">
-        <CardHeader>
-          <CardTitle className="text-base">الروتين اليومي في سطور</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <ol className="space-y-2 text-sm text-muted-foreground">
-            {ROUTINE.map((line, i) => (
-              <li key={line} className="flex gap-3">
-                <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-gradient-brand text-xs font-bold text-primary-foreground">
-                  {i + 1}
-                </span>
-                <span className="pt-0.5">{line}</span>
-              </li>
-            ))}
-          </ol>
-        </CardContent>
-      </Card>
+          <CardHeader>
+            <CardTitle className="text-base">الروتين اليومي في سطور</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <ol className="space-y-2 text-sm text-muted-foreground">
+              {ROUTINE.map((line, i) => (
+                <li key={line} className="flex gap-3">
+                  <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-gradient-brand text-xs font-bold text-primary-foreground">
+                    {i + 1}
+                  </span>
+                  <span className="pt-0.5">{line}</span>
+                </li>
+              ))}
+            </ol>
+          </CardContent>
+        </Card>
+      )}
 
       <Card>
         <CardHeader>
@@ -284,7 +305,7 @@ function GuidePage() {
         </CardHeader>
         <CardContent>
           <Accordion type="single" collapsible className="w-full">
-            {SECTIONS.map((section, index) => (
+            {sections.map((section, index) => (
               <AccordionItem key={section.tab} value={section.tab}>
                 <AccordionTrigger className="text-start text-sm font-semibold">
                   <span className="flex items-center gap-2">

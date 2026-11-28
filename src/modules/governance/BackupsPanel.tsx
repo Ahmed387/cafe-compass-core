@@ -305,7 +305,7 @@ export function BackupsPanel() {
                   variant={row.status === "success" ? "secondary" : "destructive"}
                   className="text-[10px]"
                 >
-                  {row.status}
+                  {row.status === "success" ? (ar ? "ناجحة" : "Success") : row.status === "failed" ? (ar ? "فاشلة" : "Failed") : row.status}
                 </Badge>
                 <Button
                   variant="ghost"

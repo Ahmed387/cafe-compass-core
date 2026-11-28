@@ -25,6 +25,7 @@ import { netInvoiceTotal, saleRefundTotal } from "@/core/finance/formulas";
 import { formatDateTime, formatMoney, friendlyError } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
 import { invoiceSequence, printReceipt } from "@/lib/receipt";
+import { methodLabel } from "@/lib/method-labels";
 
 export type OrderDetails = {
   id: string;
@@ -403,7 +404,7 @@ export function OrderDetailsDialog({
                       )}
                       {r.method_key && (
                         <p className="mt-2 text-muted-foreground">
-                          {t("pos.method")}: {r.method_key}
+                          {t("pos.method")}: {methodLabel(r.method_key, lang === "ar" ? "ar" : "en")}
                         </p>
                       )}
                     </div>
