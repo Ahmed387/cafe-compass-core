@@ -6,7 +6,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { Banknote, Calculator, CircleAlert, Coins, Minus, PackageOpen, Plus, Printer, ReceiptText, Search, ShieldCheck, ShoppingCart, TicketPercent, UserPlus, Users, Wallet, X } from "lucide-react";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { EmptyState, NoPermission, PageHeader } from "@/components/layout/AppShell";
@@ -731,6 +731,16 @@ function PosPage() {
   const cashLine = payRows.find((row) => row.methodKey === "cash") ?? null;
   const cashDue = Number(cashLine?.amount) || 0;
   const change = Math.max(0, (Number(cashReceived) || 0) - cashDue);
+  // "Cash received" follows the cash share of a split bill until the cashier types it, so a 20 cash +
+  // 14 InstaPay split doesn't show the full 34 as received and 14 as change to hand back.
+  const cashReceivedTyped = useRef(false);
+  useEffect(() => {
+    if (!cashLine || cashReceivedTyped.current) return;
+    setCashReceived(cashDue > 0 ? cashDue.toFixed(2) : "");
+  }, [cashLine, cashDue]);
+  useEffect(() => {
+    if (!payOpen) cashReceivedTyped.current = false;
+  }, [payOpen]);
 
   function resetOrder() {
     setCart([]);
@@ -1819,7 +1829,7 @@ function PosPage() {
                                           (s) =>
                                             `${label(s.name, s.name_ar)}${
                                               Number(s.price_delta)
-                                                ? ` (+${Number(s.price_delta)})`
+                                                ? ` (${Number(s.price_delta) > 0 ? "+" : "−"}${Math.abs(Number(s.price_delta))})`
                                                 : ""
                                             }`,
                                         )
@@ -2488,7 +2498,7 @@ function PosPage() {
                         >
                           {label(option.name, option.name_ar)}
                           {Number(option.price_delta) !== 0 &&
-                            ` (+${formatMoney(option.price_delta, currency, lang)})`}
+                            ` (${Number(option.price_delta) > 0 ? "+" : "−"}${formatMoney(Math.abs(Number(option.price_delta)), currency, lang)})`}
                         </Button>
                       ))}
                   </div>
@@ -2534,7 +2544,8 @@ function PosPage() {
                       >
                         <span className="font-bold">{label(option.name, option.name_ar)}</span>
                         <span className="text-xs tabular-nums opacity-80">
-                          +{formatMoney(Number(option.price_delta), currency, lang)}
+                          {Number(option.price_delta) >= 0 ? "+" : "−"}
+                          {formatMoney(Math.abs(Number(option.price_delta)), currency, lang)}
                         </span>
                       </Button>
                     );
@@ -2789,7 +2800,10 @@ function PosPage() {
                   id="paid"
                   inputMode="decimal"
                   value={cashReceived}
-                  onChange={(e) => setCashReceived(e.target.value)}
+                  onChange={(e) => {
+                    cashReceivedTyped.current = true;
+                    setCashReceived(e.target.value);
+                  }}
                 />
                 <p className="text-sm text-muted-foreground">
                   {t("pos.change")}: {formatMoney(change, currency, lang)}
