@@ -1,10 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { Trash2 } from "lucide-react";
+import { Search, Trash2 } from "lucide-react";
 
 import { useState } from "react";
 import { toast } from "sonner";
 
+import { itemMatches } from "@/lib/item-search";
 import { EmptyState, NoPermission, PageHeader } from "@/components/layout/AppShell";
 import { ImageThumb } from "@/components/shared";
 import { Badge } from "@/components/ui/badge";
@@ -67,6 +68,7 @@ function MenuPage() {
   const [sizeProduct, setSizeProduct] = useState<{ id: string; name: string } | null>(null);
   const [sizeForm, setSizeForm] = useState({ name: "", name_ar: "", price_delta: "" });
   const [productToDelete, setProductToDelete] = useState<{ id: string; name: string } | null>(null);
+  const [productQuery, setProductQuery] = useState("");
 
   const products = useQuery({
     queryKey: ["products"],
@@ -255,6 +257,20 @@ function MenuPage() {
           ))}
         </div>
 
+        {(products.data ?? []).length > 0 && (
+          <div className="relative max-w-sm">
+            <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              type="search"
+              className="ps-9"
+              value={productQuery}
+              onChange={(e) => setProductQuery(e.target.value)}
+              placeholder={tr("ابحث عن صنف بالاسم أو القسم…", "Search by name or category…")}
+              aria-label={tr("بحث الأصناف", "Search products")}
+            />
+          </div>
+        )}
+
         {!products.data || products.data.length === 0 ? (
           <EmptyState message={t("menu.emptyProducts")} />
         ) : (
@@ -275,7 +291,7 @@ function MenuPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {products.data.map((product) => (
+                {products.data.filter((product) => productMatches(product, productQuery)).map((product) => (
                   <TableRow key={product.id}>
                     <TableCell>
                       <ImageThumb src={imageOf(product.image_url)} alt={label(product)} />
@@ -488,5 +504,20 @@ function MenuPage() {
         </DialogContent>
       </Dialog>
     </div>
+  );
+}
+
+/** Matches the product name or its category, in Arabic or English. */
+function productMatches(
+  product: { id: string; name: string; name_ar?: string | null; categories?: { name: string; name_ar?: string | null } | null },
+  query: string,
+) {
+  return itemMatches(
+    {
+      id: product.id,
+      name: `${product.name} ${product.categories?.name ?? ""}`,
+      name_ar: `${product.name_ar ?? ""} ${product.categories?.name_ar ?? ""}`,
+    },
+    query,
   );
 }

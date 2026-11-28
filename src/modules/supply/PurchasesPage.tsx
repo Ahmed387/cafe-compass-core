@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 
+import { ItemCombobox, MultiItemPicker } from "@/components/inventory/ItemPicker";
 import { EmptyState, NoPermission, PageHeader } from "@/components/layout/AppShell";
 import { Pagination } from "@/components/shared";
 
@@ -465,6 +466,9 @@ export function PurchasesPage({ openNew = false, onOpened }: { openNew?: boolean
 
   const itemName = (row: { name: string; name_ar?: string | null } | null | undefined) =>
     !row ? "—" : lang === "ar" ? row.name_ar || row.name : row.name;
+
+  const pickItems = (items.data ?? []).map((i) => ({ ...i, unit: unitLabel(i.unit) }));
+  const usedIds = new Set(lines.map((l) => l.item_id).filter(Boolean));
 
   const linesTotal = lines.reduce((sum, l) => sum + Number(l.line_total || 0), 0);
   const grandTotal = linesTotal - Number(discountAmount || 0);
@@ -929,24 +933,17 @@ export function PurchasesPage({ openNew = false, onOpened }: { openNew?: boolean
               {lines.map((line, index) => (
                 <div key={index} className="space-y-1">
                 <div className="grid gap-2 sm:grid-cols-[1fr_90px_90px_120px_auto]">
-                  <Select
+                  <ItemCombobox
+                    items={pickItems}
                     value={line.item_id}
-                    onValueChange={(value) => {
+                    lang={lang}
+                    placeholder={t("inv.selectItem")}
+                    disabledIds={usedIds}
+                    onChange={(value) => {
                       const found = (items.data ?? []).find((i) => i.id === value);
                       setLines(lines.map((l, i) => (i === index ? { ...l, item_id: value, unit: found?.unit ?? "" } : l)));
                     }}
-                  >
-                    <SelectTrigger>
-                      <SelectValue placeholder={t("inv.selectItem")} />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {(items.data ?? []).map((i) => (
-                        <SelectItem key={i.id} value={i.id}>
-                          {itemName(i)} ({unitLabel(i.unit)})
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                  />
                   <Input
                     placeholder={t("common.quantity")}
                     inputMode="decimal"
@@ -995,13 +992,28 @@ export function PurchasesPage({ openNew = false, onOpened }: { openNew?: boolean
                 })()}
                 </div>
               ))}
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => setLines([...lines, EMPTY_LINE])}
-              >
-                {t("purch.addLine")}
-              </Button>
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => setLines([...lines, EMPTY_LINE])}
+                >
+                  {t("purch.addLine")}
+                </Button>
+                <MultiItemPicker
+                  items={pickItems}
+                  lang={lang}
+                  existingIds={usedIds}
+                  onAdd={(ids) => {
+                    const added = ids.map((id) => ({
+                      ...EMPTY_LINE,
+                      item_id: id,
+                      unit: (items.data ?? []).find((i) => i.id === id)?.unit ?? "",
+                    }));
+                    setLines([...lines.filter((l) => l.item_id), ...added]);
+                  }}
+                />
+              </div>
             </div>
 
             <div className="grid gap-3 sm:grid-cols-2">
