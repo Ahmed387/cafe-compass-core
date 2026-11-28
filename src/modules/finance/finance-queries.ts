@@ -45,6 +45,9 @@ export type PayoutLine = {
   name: string;
   pct: number;
   paused: boolean;
+  /** Set when paused: 'redistribute' (share goes to the others) or 'accrue' (kept in their balance). */
+  paused_mode?: "redistribute" | "accrue" | null;
+  share_pct?: number;
   amount: number;
   tab_open: number;
   tab_deduct: number;

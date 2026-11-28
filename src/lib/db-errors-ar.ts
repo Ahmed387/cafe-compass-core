@@ -6,6 +6,8 @@
  */
 const DB_ERRORS_AR: Array<[string, string]> = [
   ["Only an active partner can add capital or a loan", "الشريك ده متصفّي، مينفعش يتسجله رأس مال أو قرض."],
+  ["Partner dividends are paused; resume them before paying out", "أرباح الشريك ده متوقفة ونصيبه بيتسجل في رصيده؛ استأنف الأرباح الأول قبل أي صرف أو سحب."],
+  ["Invalid paused share mode", "اختار نصيب الشريك الموقوف يروح فين."],
   ["Only an active partner can have a share", "الشريك ده مش نشط، مينفعش يبقى له نسبة."],
   ["Choose capital or loan", "اختار رأس مال ولا قرض."],
   ["A cancellation reason is required", "لازم تكتب سبب الإلغاء."],

@@ -3223,6 +3223,7 @@ export type Database = {
           created_by: string | null
           customer_id: string | null
           dividends_paused: boolean
+          paused_share_mode: string
           email: string | null
           id: string
           is_managing_staff: boolean
@@ -3243,6 +3244,7 @@ export type Database = {
           created_by?: string | null
           customer_id?: string | null
           dividends_paused?: boolean
+          paused_share_mode?: string
           email?: string | null
           id?: string
           is_managing_staff?: boolean
@@ -3263,6 +3265,7 @@ export type Database = {
           created_by?: string | null
           customer_id?: string | null
           dividends_paused?: boolean
+          paused_share_mode?: string
           email?: string | null
           id?: string
           is_managing_staff?: boolean
@@ -7046,7 +7049,7 @@ export type Database = {
         Returns: undefined
       }
       set_partner_dividends_paused: {
-        Args: { _partner_id: string; _paused: boolean }
+        Args: { _partner_id: string; _paused: boolean; _share_mode?: string }
         Returns: undefined
       }
       set_partner_managing: {
