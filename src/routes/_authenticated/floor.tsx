@@ -1,6 +1,16 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { Armchair, Clock, Minus, Plus, Receipt, Settings2, UtensilsCrossed } from "lucide-react";
+import {
+  Armchair,
+  CheckCircle2,
+  Clock,
+  Minus,
+  Plus,
+  Receipt,
+  Settings2,
+  UtensilsCrossed,
+  Wallet,
+} from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
@@ -8,6 +18,14 @@ import { FloorHall, type HallTable } from "@/components/floor/FloorHall";
 import { CAST, FLOOR_GUEST_CSS } from "@/components/floor/FloorGuest";
 import { NoPermission, PageHeader } from "@/components/layout/AppShell";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
 import {
@@ -96,6 +114,9 @@ function FloorPage() {
   open.forEach((s) => seenOpen.current.add(s.id));
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: ["table-sessions"] });
+  // The table whose bill is showing (tap a busy table in the hall).
+  const [billLabel, setBillLabel] = useState<string | null>(null);
+  const bill = billLabel ? byLabel.get(billLabel) : undefined;
 
   const openTable = useMutation({
     mutationFn: async (label: string) => {
@@ -206,12 +227,113 @@ function FloorPage() {
         ar={ar}
         canTap={canOrder && !openTable.isPending}
         tables={hallTables}
-        onTap={(t) =>
-          t.id
-            ? void navigate({ to: "/pos", search: { table: t.label } as never })
-            : openTable.mutate(t.label)
-        }
+        onTap={(t) => (t.id ? setBillLabel(t.label) : openTable.mutate(t.label))}
       />
+
+      {/* tap a busy table: its bill, with order more / close and take payment right there */}
+      <Dialog open={Boolean(bill)} onOpenChange={(o) => !o && setBillLabel(null)}>
+        {bill && (
+          <DialogContent className="max-w-md" dir={ar ? "rtl" : "ltr"}>
+            <DialogHeader>
+              <DialogTitle className="flex items-baseline justify-between gap-2">
+                <span>
+                  {ar ? "فاتورة ترابيزة" : "Table"} {bill.table_label}
+                </span>
+                <span className="text-sm font-normal text-muted-foreground">
+                  {bill.guests} {ar ? "أفراد" : "guests"} · {minutesSince(bill.opened_at, now)}{" "}
+                  {ar ? "د" : "min"}
+                </span>
+              </DialogTitle>
+              <DialogDescription>
+                {ar
+                  ? "ده كل اللي طلبوه لحد دلوقتي. تقدر تزوّد طلب أو تقفل الحساب وتقبض."
+                  : "Everything ordered so far. Add more, or close and take payment."}
+              </DialogDescription>
+            </DialogHeader>
+            {(bill.lines ?? []).length === 0 ? (
+              <p className="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">
+                {ar ? "لسه مطلبوش حاجة." : "Nothing ordered yet."}
+              </p>
+            ) : (
+              <ul className="max-h-[50vh] divide-y overflow-y-auto rounded-xl border">
+                {(bill.lines ?? []).map((l) => (
+                  <li key={l.key} className="flex items-start gap-3 px-3 py-2 text-sm">
+                    <b className="min-w-7 text-amber-700">{l.quantity}×</b>
+                    <span className="flex-1">
+                      {l.product_name}
+                      {l.size_name ? ` (${l.size_name})` : ""}
+                      {l.modifiers.length > 0 && (
+                        <span className="block text-xs text-muted-foreground">
+                          + {l.modifiers.map((m) => m.name).join("، ")}
+                        </span>
+                      )}
+                      <span
+                        className={`mt-0.5 inline-flex items-center gap-1 text-[11px] ${l.served ? "text-emerald-600" : "text-amber-600"}`}
+                      >
+                        {l.served ? (
+                          <CheckCircle2 className="h-3 w-3" />
+                        ) : (
+                          <Clock className="h-3 w-3" />
+                        )}
+                        {l.served ? (ar ? "اتسلّم" : "served") : ar ? "بيتحضّر" : "preparing"}
+                      </span>
+                    </span>
+                    <span className="font-semibold tabular-nums">
+                      {formatMoney(sessionTotal([l]), "EGP", lang)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <div className="flex items-center justify-between rounded-xl bg-amber-50 px-4 py-3 text-lg font-black text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
+              <span>{ar ? "الإجمالي" : "Total"}</span>
+              <span className="tabular-nums">
+                {formatMoney(sessionTotal(bill.lines ?? []), "EGP", lang)}
+              </span>
+            </div>
+            {canOrder && (
+              <DialogFooter className="grid grid-cols-2 gap-2 sm:grid-cols-2 sm:space-x-0">
+                <Button
+                  variant="secondary"
+                  size="lg"
+                  icon={UtensilsCrossed}
+                  onClick={() =>
+                    void navigate({ to: "/pos", search: { table: bill.table_label } as never })
+                  }
+                >
+                  {ar ? "زوّد طلب" : "Add to order"}
+                </Button>
+                {(bill.lines ?? []).length > 0 ? (
+                  <Button
+                    size="lg"
+                    icon={Wallet}
+                    className="bg-emerald-600 text-white hover:bg-emerald-700"
+                    onClick={() =>
+                      void navigate({
+                        to: "/pos",
+                        search: { table: bill.table_label, checkout: 1 } as never,
+                      })
+                    }
+                  >
+                    {ar ? "اقفل الحساب واقبض" : "Close & take payment"}
+                  </Button>
+                ) : (
+                  <Button
+                    size="lg"
+                    variant="outline"
+                    onClick={() => {
+                      cancelTable.mutate(bill);
+                      setBillLabel(null);
+                    }}
+                  >
+                    {ar ? "قفل الترابيزة (مطلبوش)" : "Close (no order)"}
+                  </Button>
+                )}
+              </DialogFooter>
+            )}
+          </DialogContent>
+        )}
+      </Dialog>
 
       {/* the open tables' controls: bill, guests, close */}
       {open.length > 0 && (

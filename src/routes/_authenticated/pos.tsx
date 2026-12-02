@@ -2214,7 +2214,6 @@ function PosPage() {
                   <SelectContent>
                     <SelectItem value="dine_in">{t("pos.dineIn")}</SelectItem>
                     <SelectItem value="takeaway">{t("pos.takeaway")}</SelectItem>
-                    <SelectItem value="delivery">{t("pos.delivery")}</SelectItem>
                   </SelectContent>
                 </Select>
                 {orderType === "dine_in" && (
