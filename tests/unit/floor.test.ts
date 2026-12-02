@@ -71,12 +71,3 @@ describe("floor tables", () => {
     assert.equal(sessionTotal(all), 240);
   });
 });
-
-describe("space look switch", () => {
-  it("is off unless the owner turns it on, and survives every naming mode", () => {
-    assert.equal(floorConfig(undefined).space, false);
-    assert.equal(floorConfig({ space: "yes" }).space, false);
-    assert.equal(floorConfig({ space: true, mode: "numbers", count: 4 }).space, true);
-    assert.equal(floorConfig({ space: true, mode: "custom", names: ["VIP"] }).space, true);
-  });
-});

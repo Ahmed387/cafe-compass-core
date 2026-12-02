@@ -26,43 +26,23 @@ export function FloorGuest({
   index,
   state,
   delay = 0,
-  space = false,
 }: {
   index: number;
   state: "in" | "out";
   delay?: number;
-  /** Space look: the same guest as an astronaut, floating in with a glass helmet. */
-  space?: boolean;
 }) {
   const c = CAST[index % CAST.length]!;
-  const cls = space
-    ? state === "in"
-      ? "floor-astro-in"
-      : "floor-astro-out"
-    : state === "in"
-      ? "floor-guest-in"
-      : "floor-guest-out";
   return (
     <svg
-      viewBox={space ? "0 -8 60 88" : "0 0 60 80"}
-      overflow="visible"
-      className={cls}
+      viewBox="0 0 60 80"
+      className={state === "in" ? "floor-guest-in" : "floor-guest-out"}
       style={{ animationDelay: `${delay}ms` }}
-      width={space ? 40 : 34}
-      height={space ? 58 : 46}
+      width="34"
+      height="46"
       aria-hidden
     >
-      {/* body: a white space suit with the guest's colour as the chest panel */}
-      {space ? (
-        <>
-          <path d="M14 78 Q14 50 30 48 Q46 50 46 78 Z" fill="#e8ecf7" />
-          <rect x="24" y="58" width="12" height="9" rx="2" fill={c.shirt} />
-          <circle cx="27" cy="62.5" r="1.2" fill="#7df9ff" />
-          <circle cx="33" cy="62.5" r="1.2" fill="#ff6bd6" />
-        </>
-      ) : (
-        <path d="M16 78 Q16 52 30 50 Q44 52 44 78 Z" fill={c.shirt} />
-      )}
+      {/* body */}
+      <path d="M16 78 Q16 52 30 50 Q44 52 44 78 Z" fill={c.shirt} />
       {/* neck */}
       <rect x="26" y="42" width="8" height="9" rx="3" fill={c.skin} />
       {/* head */}
@@ -84,30 +64,6 @@ export function FloorGuest({
         fill="none"
         strokeLinecap="round"
       />
-      {space && (
-        <>
-          {/* glass helmet with a shine, and a little antenna light */}
-          <circle
-            cx="30"
-            cy="26"
-            r="23"
-            fill="#9be7ff"
-            opacity="0.16"
-            stroke="#bdf3ff"
-            strokeWidth="1.6"
-          />
-          <path
-            d="M14 18 Q18 8 28 5"
-            stroke="#fff"
-            strokeWidth="2"
-            fill="none"
-            opacity="0.7"
-            strokeLinecap="round"
-          />
-          <line x1="30" y1="3" x2="30" y2="-4" stroke="#bdf3ff" strokeWidth="1.4" />
-          <circle cx="30" cy="-5" r="2.2" className="floor-astro-light" fill="#ff6bd6" />
-        </>
-      )}
     </svg>
   );
 }
@@ -119,12 +75,5 @@ export const FLOOR_GUEST_CSS = `
 @keyframes floor-bob { 0%,100% { transform: translateY(0) } 50% { transform: translateY(-1.5px) } }
 .floor-guest-in { animation: floor-walk-in 1.1s ease-out both, floor-bob 3.2s ease-in-out 1.2s infinite; }
 .floor-guest-out { animation: floor-walk-out 1.4s ease-in both; }
-@keyframes floor-astro-down { 0% { transform: translateY(-70px) rotate(-12deg); opacity: 0 } 70% { transform: translateY(3px) rotate(3deg); opacity: 1 } 100% { transform: translateY(0) rotate(0) } }
-@keyframes floor-astro-up { 0% { transform: translateY(0); opacity: 1 } 100% { transform: translateY(-90px) rotate(14deg); opacity: 0 } }
-@keyframes floor-astro-float { 0%,100% { transform: translateY(0) rotate(-2deg) } 50% { transform: translateY(-4px) rotate(2deg) } }
-@keyframes floor-astro-blink { 0%,100% { opacity: 1 } 50% { opacity: 0.25 } }
-.floor-astro-in { animation: floor-astro-down 1.3s cubic-bezier(.2,.8,.3,1) both, floor-astro-float 4s ease-in-out 1.3s infinite; }
-.floor-astro-out { animation: floor-astro-up 1.5s ease-in both; }
-.floor-astro-light { animation: floor-astro-blink 1.6s ease-in-out infinite; }
-@media (prefers-reduced-motion: reduce) { .floor-guest-in, .floor-guest-out, .floor-astro-in, .floor-astro-out, .floor-astro-light { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .floor-guest-in, .floor-guest-out { animation: none; } }
 `;

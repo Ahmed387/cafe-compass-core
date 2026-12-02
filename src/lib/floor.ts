@@ -36,13 +36,7 @@ export type TableSession = {
 
 /** How the owner names the tables: 1, 2, 3… / A, B, C… / each table by its own name in their order. */
 export type FloorMode = "numbers" | "letters" | "custom";
-/** `space`: the owner's 3D space look for the floor (off = the classic café look). */
-export type FloorConfig = {
-  count: number;
-  mode: FloorMode;
-  names: string[];
-  space?: boolean | undefined;
-};
+export type FloorConfig = { count: number; mode: FloorMode; names: string[] };
 
 /** The saved setting, cleaned: unknown values fall back to 20 tables named A to T. */
 export function floorConfig(value: unknown): FloorConfig {
@@ -53,10 +47,9 @@ export function floorConfig(value: unknown): FloorConfig {
     ? v.names.map((n) => String(n).trim().slice(0, 20)).filter(Boolean)
     : [];
   const count = Math.min(200, Math.max(1, Math.floor(Number(v.count) || DEFAULT_TABLE_COUNT)));
-  const space = v.space === true;
   if (mode === "custom")
-    return { count: names.length || 1, mode, names: names.length ? names : ["1"], space };
-  return { count, mode, names: [], space };
+    return { count: names.length || 1, mode, names: names.length ? names : ["1"] };
+  return { count, mode, names: [] };
 }
 
 /** A, B, … Z, AA, AB, … for the n-th table (from 1). */
