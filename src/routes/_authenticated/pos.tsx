@@ -955,6 +955,15 @@ function PosPage() {
 
   function resetOrder() {
     setCart([]);
+    // A table round skips the saved-cart sync, so drop the saved copy here too;
+    // otherwise the items come back when the cashier returns from the floor.
+    if (cartKey) {
+      try {
+        localStorage.removeItem(cartKey);
+      } catch {
+        /* storage blocked: nothing saved */
+      }
+    }
     setRewardLineKey(null);
     setDiscount("");
     setDiscountReason("");
