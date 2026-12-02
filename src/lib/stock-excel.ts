@@ -162,9 +162,10 @@ export type RecipeExportRow = {
   category: string;
   price: number;
   material: string;
-  qty: number;
+  /** Empty for a product with no recipe yet: the row is a blank to fill in. */
+  qty: number | "";
   unit: string;
-  cost: number;
+  cost: number | "";
 };
 
 /** Every recipe in one sheet, one line per ingredient, for review or printing. */
@@ -189,4 +190,174 @@ export async function downloadRecipesSheet(rows: RecipeExportRow[], includeCost 
   for (const r of rows) ws.addRow(r);
   const buffer = await wb.xlsx.writeBuffer();
   download(buffer as ArrayBuffer, `وصفات-${new Date().toISOString().slice(0, 10)}.xlsx`);
+}
+
+/** Arabic or English unit written in a recipe sheet → unit code. Empty means "the material's own unit". */
+const UNIT_WORDS: Record<string, string> = {
+  جم: "g",
+  جرام: "g",
+  g: "g",
+  gm: "g",
+  gram: "g",
+  كجم: "kg",
+  كيلو: "kg",
+  kg: "kg",
+  مل: "ml",
+  مللي: "ml",
+  ml: "ml",
+  لتر: "l",
+  l: "l",
+  liter: "l",
+  قطعة: "pcs",
+  قطعه: "pcs",
+  pcs: "pcs",
+  piece: "pcs",
+};
+
+export type RecipeSheetRow = {
+  product: string;
+  price: string;
+  material: string;
+  qty: string;
+  unit: string;
+};
+export type RecipePlan = {
+  product_id: string;
+  product: string;
+  /** New sale price when the sheet has one that differs from the current price. */
+  price: number | null;
+  lines: Array<{ item_id: string; material: string; quantity: number; unit: string }>;
+};
+
+type PlanProduct = {
+  id: string;
+  name: string;
+  name_ar: string | null;
+  base_price: number | string;
+};
+type PlanItem = { id: string; name: string; name_ar: string | null; unit: string };
+
+/**
+ * Turns a filled recipe sheet into one recipe per product. Rows are matched to products and raw
+ * materials by name (Arabic or English, ignoring hamza/ta-marbuta spelling). A product whose rows all
+ * have no material is left alone, so an untouched template row never wipes a recipe.
+ * Example: "لاتيه | بن | 18 | جم" + "لاتيه | لبن | 0.2 | لتر" → لاتيه = 18 g coffee + 200 ml milk.
+ */
+export function planRecipeImport(
+  rows: RecipeSheetRow[],
+  products: PlanProduct[],
+  items: PlanItem[],
+) {
+  const key = (s: string) => searchKey(String(s ?? ""));
+  const productBy = new Map<string, PlanProduct>();
+  for (const p of products) for (const n of [p.name, p.name_ar]) if (n) productBy.set(key(n), p);
+  const itemBy = new Map<string, PlanItem>();
+  for (const i of items) for (const n of [i.name, i.name_ar]) if (n) itemBy.set(key(n), i);
+
+  const plans = new Map<string, RecipePlan>();
+  const unknownProducts = new Set<string>();
+  const unknownMaterials = new Set<string>();
+  const badLines: string[] = [];
+  for (const row of rows) {
+    const productName = String(row.product ?? "").trim();
+    const materialName = String(row.material ?? "").trim();
+    if (!productName) continue;
+    const product = productBy.get(key(productName));
+    if (!product) {
+      unknownProducts.add(productName);
+      continue;
+    }
+    let plan = plans.get(product.id);
+    if (!plan) {
+      plan = {
+        product_id: product.id,
+        product: product.name_ar || product.name,
+        price: null,
+        lines: [],
+      };
+      plans.set(product.id, plan);
+    }
+    const price = Number(String(row.price ?? "").trim());
+    if (
+      String(row.price ?? "").trim() &&
+      Number.isFinite(price) &&
+      price >= 0 &&
+      price !== Number(product.base_price)
+    )
+      plan.price = price;
+    if (!materialName) continue;
+    const item = itemBy.get(key(materialName));
+    if (!item) {
+      unknownMaterials.add(materialName);
+      continue;
+    }
+    const word = String(row.unit ?? "")
+      .trim()
+      .toLowerCase();
+    const unit = word ? UNIT_WORDS[word] : item.unit;
+    const allowed = [
+      item.unit,
+      ...(bulkUnit(item.unit) !== item.unit ? [bulkUnit(item.unit)] : []),
+    ];
+    const qty = Number(String(row.qty ?? "").trim());
+    if (!unit || !allowed.includes(unit) || !Number.isFinite(qty) || qty <= 0) {
+      badLines.push(`${productName}: ${materialName} ${row.qty ?? ""} ${row.unit ?? ""}`.trim());
+      continue;
+    }
+    const stockQty =
+      Math.round((unit === item.unit ? qty : qty * bulkFactor(item.unit)) * 1e6) / 1e6;
+    const same = plan.lines.find((l) => l.item_id === item.id);
+    if (same) same.quantity = Math.round((same.quantity + stockQty) * 1e6) / 1e6;
+    else
+      plan.lines.push({
+        item_id: item.id,
+        material: item.name_ar || item.name,
+        quantity: stockQty,
+        unit,
+      });
+  }
+  return {
+    plans: [...plans.values()].filter((p) => p.lines.length > 0 || p.price !== null),
+    unknownProducts: [...unknownProducts],
+    unknownMaterials: [...unknownMaterials],
+    badLines,
+  };
+}
+
+/** Reads a recipe sheet (the one "Export recipes" makes, filled in). Columns are found by header text. */
+export async function readRecipesSheet(file: File): Promise<RecipeSheetRow[]> {
+  const ExcelJS = await import("exceljs");
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.load(await file.arrayBuffer());
+  const ws = wb.worksheets[0];
+  if (!ws) return [];
+  const cols: { product?: number; price?: number; material?: number; qty?: number; unit?: number } =
+    {};
+  ws.getRow(1).eachCell((cell, col) => {
+    const h = cellText(cell.value).trim();
+    if (h === "الصنف") cols.product = col;
+    else if (h === "سعر البيع") cols.price = col;
+    else if (h === "الخامة") cols.material = col;
+    else if (h === "الكمية") cols.qty = col;
+    else if (h === "الوحدة") cols.unit = col;
+  });
+  const { product, price, material, qty, unit } = cols;
+  if (!product || !material || !qty)
+    throw new Error('الشيت مش بنفس شكل شيت الوصفات. نزّله من زرار "شيت الوصفات" واملاه.');
+  const rows: RecipeSheetRow[] = [];
+  let lastProduct = "";
+  ws.eachRow((row, n) => {
+    if (n === 1) return;
+    // A blank product cell continues the product above, so one name can head several material rows.
+    const name = cellText(row.getCell(product).value).trim() || lastProduct;
+    lastProduct = name;
+    rows.push({
+      product: name,
+      price: price ? cellText(row.getCell(price).value) : "",
+      material: cellText(row.getCell(material).value),
+      qty: cellText(row.getCell(qty).value),
+      unit: unit ? cellText(row.getCell(unit).value) : "",
+    });
+  });
+  return rows;
 }

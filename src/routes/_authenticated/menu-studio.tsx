@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { Search, Trash2 } from "lucide-react";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { itemMatches } from "@/lib/item-search";
@@ -35,7 +35,13 @@ import { isQrMenuCandidate, normalizeName, sellableAtCashier } from "@/lib/menu-
 import { useProductImageUrls } from "@/lib/product-images";
 import { ProductStudioDialog, type StudioProduct } from "@/components/menu/ProductStudioDialog";
 import { fromStockUnit, unitLabel } from "@/modules/supply/units";
-import { downloadRecipesSheet } from "@/lib/stock-excel";
+import {
+  downloadRecipesSheet,
+  planRecipeImport,
+  readRecipesSheet,
+  type RecipeExportRow,
+  type RecipePlan,
+} from "@/lib/stock-excel";
 
 export const Route = createFileRoute("/_authenticated/menu-studio")({
   head: () => ({
@@ -255,6 +261,84 @@ function MenuPage() {
           : true;
 
   const [exporting, setExporting] = useState(false);
+  const recipeFileRef = useRef<HTMLInputElement>(null);
+  const [recipeImport, setRecipeImport] = useState<ReturnType<typeof planRecipeImport> | null>(null);
+
+  /** Reads a filled recipe sheet and shows what will change before anything is saved. */
+  const readRecipeFile = async (file: File) => {
+    try {
+      const [rows, inv, current] = await Promise.all([
+        readRecipesSheet(file),
+        supabase.from("inventory_items").select("id, name, name_ar, unit").eq("is_active", true),
+        supabase.from("product_recipes").select("product_id, item_id, quantity, unit, size_id"),
+      ]);
+      if (inv.error) throw inv.error;
+      if (current.error) throw current.error;
+      const plan = planRecipeImport(rows, products.data ?? [], inv.data ?? []);
+      // A recipe that comes back exactly as it is now is not listed or saved again.
+      const sig = (lines: Array<{ item_id: string; quantity: number | string; unit: string | null }>) =>
+        lines
+          .map((l) => `${l.item_id}:${Number(l.quantity)}:${l.unit ?? ""}`)
+          .sort()
+          .join("|");
+      const stockUnit = new Map((inv.data ?? []).map((i) => [i.id, i.unit]));
+      const now = new Map<string, string>();
+      for (const id of new Set((current.data ?? []).map((r) => r.product_id)))
+        now.set(
+          id,
+          sig(
+            (current.data ?? [])
+              .filter((r) => r.product_id === id && !r.size_id)
+              // Older lines have no unit: they are in the material's own unit.
+              .map((r) => ({ ...r, unit: r.unit || stockUnit.get(r.item_id) || "" })),
+          ),
+        );
+      setRecipeImport({
+        ...plan,
+        plans: plan.plans.filter(
+          (p) => p.price !== null || (p.lines.length > 0 && sig(p.lines) !== now.get(p.product_id)),
+        ),
+      });
+    } catch (error) {
+      toast.error(friendlyError(error, lang));
+    }
+  };
+
+  const saveRecipeImport = useMutation({
+    mutationFn: async (plans: RecipePlan[]) => {
+      // Size-specific lines (from the recipe matrix) are kept as they are.
+      const { data: sized, error: sizedError } = await supabase
+        .from("product_recipes")
+        .select("product_id, item_id, quantity, unit, size_id")
+        .in("product_id", plans.map((p) => p.product_id))
+        .not("size_id", "is", null);
+      if (sizedError) throw sizedError;
+      for (const plan of plans) {
+        if (plan.lines.length > 0) {
+          const { error } = await supabase.rpc("save_recipe_matrix", {
+            _product_id: plan.product_id,
+            _lines: [
+              ...plan.lines.map((l) => ({ item_id: l.item_id, quantity: l.quantity, unit: l.unit, size_id: null })),
+              ...(sized ?? [])
+                .filter((row) => row.product_id === plan.product_id)
+                .map((row) => ({ item_id: row.item_id, quantity: Number(row.quantity), unit: row.unit, size_id: row.size_id })),
+            ],
+          });
+          if (error) throw new Error(`${plan.product}: ${friendlyError(error, lang)}`);
+        }
+        if (plan.price !== null) await updatePrice.mutateAsync({ id: plan.product_id, price: plan.price });
+      }
+      return plans.length;
+    },
+    onSuccess: (count) => {
+      toast.success(tr(`اتحفظت وصفات ${count} صنف.`, `Saved ${count} recipes.`));
+      setRecipeImport(null);
+      for (const key of ["products", "product-costs", "product-recipe-links", "pos-products", "recipe-matrix", "recipe-matrix-base", "recipe-costs", "studio-recipe"]) {
+        queryClient.invalidateQueries({ queryKey: [key] });
+      }
+    },
+    onError: (error) => toast.error(friendlyError(error, lang)),
+  });
   /** Every recipe in one Excel sheet: product, category, price, material, quantity, unit (and cost when allowed). */
   const exportRecipes = async () => {
     setExporting(true);
@@ -266,9 +350,21 @@ function MenuPage() {
       if (r.error) throw r.error;
       if (inv.error) throw inv.error;
       const items = new Map((inv.data ?? []).map((i) => [i.id, i]));
-      const rows = [];
+      const rows: RecipeExportRow[] = [];
       for (const product of products.data ?? []) {
-        for (const line of (r.data ?? []).filter((x) => x.product_id === product.id && !x.size_id)) {
+        const lines = (r.data ?? []).filter((x) => x.product_id === product.id && !x.size_id);
+        // A product with no recipe still gets a row, so the sheet doubles as a fill-in template.
+        if (lines.length === 0)
+          rows.push({
+            product: product.name_ar || product.name,
+            category: product.categories ? product.categories.name_ar || product.categories.name : "",
+            price: Number(product.base_price),
+            material: "",
+            qty: "",
+            unit: "",
+            cost: "",
+          });
+        for (const line of lines) {
           const item = items.get(line.item_id);
           const stockUnit = item?.unit ?? "";
           const unit = line.unit || stockUnit;
@@ -302,6 +398,23 @@ function MenuPage() {
             <Button variant="outline" disabled={exporting} onClick={() => void exportRecipes()}>
               {tr("تصدير الوصفات Excel", "Export recipes (Excel)")}
             </Button>
+            {canEdit && (
+              <Button variant="outline" onClick={() => recipeFileRef.current?.click()}>
+                {tr("استيراد وصفات من Excel", "Import recipes (Excel)")}
+              </Button>
+            )}
+            <input
+              ref={recipeFileRef}
+              type="file"
+              accept=".xlsx"
+              className="hidden"
+              aria-label={tr("ملف الوصفات", "Recipes file")}
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                if (f) void readRecipeFile(f);
+                e.target.value = "";
+              }}
+            />
             {canEdit && (
               <Button
                 onClick={() => {
@@ -592,6 +705,71 @@ function MenuPage() {
         currency={me?.company?.currency ?? "EGP"}
       />
 
+      <Dialog open={recipeImport !== null} onOpenChange={(open) => !open && setRecipeImport(null)}>
+        <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>{tr("مراجعة الوصفات قبل الحفظ", "Review recipes before saving")}</DialogTitle>
+          </DialogHeader>
+          {recipeImport && (
+            <div className="space-y-3 text-sm">
+              <p className="text-muted-foreground">
+                {tr(
+                  "الأصناف دي وصفتها هتتبدّل باللي في الشيت. الأصناف اللي مش في الشيت أو من غير خامات مش هتتلمس.",
+                  "These products get the recipe from the sheet. Products not in the sheet are untouched.",
+                )}
+              </p>
+              {recipeImport.plans.length === 0 ? (
+                <EmptyState message={tr("مفيش تغيير في الشيت. اكتب الخامات تحت كل صنف أو عدّل الكميات.", "Nothing changed in the sheet.")} />
+              ) : (
+                <ul className="space-y-2">
+                  {recipeImport.plans.map((plan) => (
+                    <li key={plan.product_id} className="rounded-md border border-border p-2">
+                      <span className="font-semibold">{plan.product}</span>
+                      {plan.price !== null && (
+                        <Badge variant="secondary" className="ms-2">
+                          {tr("سعر جديد", "New price")} {plan.price}
+                        </Badge>
+                      )}
+                      {plan.lines.length > 0 && (
+                        <span className="block text-xs text-muted-foreground">
+                          {plan.lines.map((l) => `${l.material} ${l.unit === "kg" || l.unit === "l" ? l.quantity / 1000 : l.quantity} ${unitLabel(l.unit)}`).join("، ")}
+                        </span>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {(recipeImport.unknownProducts.length > 0 ||
+                recipeImport.unknownMaterials.length > 0 ||
+                recipeImport.badLines.length > 0) && (
+                <div className="space-y-1 rounded-md border border-amber-500/40 bg-amber-500/10 p-2 text-xs text-amber-800 dark:text-amber-300">
+                  {recipeImport.unknownProducts.length > 0 && (
+                    <p>{tr("أصناف مش موجودة في المنيو (اتسابت): ", "Unknown products (skipped): ")}{recipeImport.unknownProducts.join("، ")}</p>
+                  )}
+                  {recipeImport.unknownMaterials.length > 0 && (
+                    <p>{tr("خامات مش موجودة في المخزن (اتسابت): ", "Unknown materials (skipped): ")}{recipeImport.unknownMaterials.join("، ")}</p>
+                  )}
+                  {recipeImport.badLines.length > 0 && (
+                    <p>{tr("سطور الكمية أو الوحدة فيها غلط (اتسابت): ", "Bad quantity/unit (skipped): ")}{recipeImport.badLines.join("، ")}</p>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setRecipeImport(null)}>
+              {tr("إلغاء", "Cancel")}
+            </Button>
+            <Button
+              disabled={!recipeImport || recipeImport.plans.length === 0 || saveRecipeImport.isPending}
+              onClick={() => recipeImport && saveRecipeImport.mutate(recipeImport.plans)}
+            >
+              {tr(`حفظ ${recipeImport?.plans.length ?? 0} صنف`, `Save ${recipeImport?.plans.length ?? 0}`)}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
       <ZeroCostMaterialsDialog
         open={zeroCostOpen}
         onOpenChange={setZeroCostOpen}
@@ -762,7 +940,9 @@ function ZeroCostMaterialsDialog({
 }) {
   const queryClient = useQueryClient();
   const [prices, setPrices] = useState<Record<string, string>>({});
+  const [term, setTerm] = useState("");
   const tr = (a: string, e: string) => (ar ? a : e);
+  const shownItems = items.filter((i) => itemMatches(i, term));
   const bulkUnit = (unit: string) => (unit === "g" ? "kg" : unit === "ml" ? "l" : unit);
   const factor = (unit: string) => (unit === "g" || unit === "ml" ? 1000 : 1);
   const filled = items.filter((i) => Number(prices[i.id]) > 0);
@@ -801,7 +981,13 @@ function ZeroCostMaterialsDialog({
           <EmptyState message={tr("مفيش خامات تكلفتها صفر 👌", "No materials at zero cost 👌")} />
         ) : (
           <div className="space-y-2">
-            {items.map((item) => (
+            <Input
+              type="search"
+              placeholder={tr("دوّر على خامة…", "Search…")}
+              value={term}
+              onChange={(e) => setTerm(e.target.value)}
+            />
+            {shownItems.map((item) => (
               <div key={item.id} className="flex items-center gap-2 rounded-md border border-border p-2">
                 <span className="min-w-0 flex-1 truncate text-sm font-medium">{item.name_ar || item.name}</span>
                 <Input

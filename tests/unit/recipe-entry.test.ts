@@ -8,7 +8,7 @@ import {
   packUnitCost,
   storedRecipeLines,
 } from "../../src/lib/recipe-units.ts";
-import { bulkFactor, bulkUnit, matchSheetRows } from "../../src/lib/stock-excel.ts";
+import { bulkFactor, bulkUnit, matchSheetRows, planRecipeImport } from "../../src/lib/stock-excel.ts";
 import { openingLines } from "../../src/modules/supply/opening-lines.ts";
 
 test("recipe quantities can be typed in kilos / litres and are stored in the stock unit", () => {
@@ -82,4 +82,47 @@ test("sheet rows match materials by id, then by name, and report unknown names",
   assert.deepEqual(r.qty, { m: "12", c: "100" });
   assert.deepEqual(r.price, { c: "2.5" });
   assert.deepEqual(r.unmatched, ["توت"]);
+});
+
+test("a recipe sheet becomes one recipe per product, in stock units", () => {
+  const products = [
+    { id: "latte", name: "Latte", name_ar: "لاتيه", base_price: 90 },
+    { id: "melon", name: "Melon smoothie", name_ar: "سموذي بطيخ", base_price: 0 },
+    { id: "tea", name: "Tea", name_ar: "شاي", base_price: 30 },
+  ];
+  const mats = [
+    { id: "coffee", name: "Coffee", name_ar: "بن", unit: "g" },
+    { id: "milk", name: "Milk", name_ar: "لبن", unit: "ml" },
+    { id: "cup", name: "Cup", name_ar: "كوب", unit: "pcs" },
+  ];
+  const r = planRecipeImport(
+    [
+      { product: "لاتيه", price: "90", material: "بن", qty: "18", unit: "جم" },
+      { product: "لاتيه", price: "", material: "لبن", qty: "0.2", unit: "لتر" },
+      { product: "لاتيه", price: "", material: "كوب", qty: "1", unit: "" },
+      { product: "سموذي بطيخ", price: "110", material: "", qty: "", unit: "" },
+      { product: "شاي", price: "30", material: "", qty: "", unit: "" },
+      { product: "موهيتو", price: "", material: "بن", qty: "1", unit: "" },
+      { product: "لاتيه", price: "", material: "توت", qty: "5", unit: "جم" },
+      { product: "لاتيه", price: "", material: "كوب", qty: "1", unit: "لتر" },
+    ],
+    products,
+    mats,
+  );
+  assert.deepEqual(r.plans, [
+    {
+      product_id: "latte",
+      product: "لاتيه",
+      price: null,
+      lines: [
+        { item_id: "coffee", material: "بن", quantity: 18, unit: "g" },
+        { item_id: "milk", material: "لبن", quantity: 200, unit: "l" },
+        { item_id: "cup", material: "كوب", quantity: 1, unit: "pcs" },
+      ],
+    },
+    { product_id: "melon", product: "سموذي بطيخ", price: 110, lines: [] },
+  ]);
+  assert.deepEqual(r.unknownProducts, ["موهيتو"]);
+  assert.deepEqual(r.unknownMaterials, ["توت"]);
+  assert.equal(r.badLines.length, 1);
 });
