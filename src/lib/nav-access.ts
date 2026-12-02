@@ -11,7 +11,7 @@ export const NAV_PERMISSIONS: Record<string, string[] | ["*"]> = {
   "Super Admin": ["*"],
 
   // Cashier: operational POS and own shift drawer only.
-  Cashier: ["/operations", "/pos", "/orders", "/shifts", "/qr", "/guide"],
+  Cashier: ["/operations", "/pos", "/floor", "/orders", "/shifts", "/qr", "/guide"],
 
   // Manager: operational floor, catalog, inventory, purchases, staff and reports.
   Manager: [
@@ -22,6 +22,7 @@ export const NAV_PERMISSIONS: Record<string, string[] | ["*"]> = {
     "/menu-studio",
     "/governance",
     "/pos",
+    "/floor",
     "/orders",
     "/shifts",
     "/refunds",
@@ -74,7 +75,10 @@ export const NAV_PERMISSIONS: Record<string, string[] | ["*"]> = {
 /** A cashier with no manager/owner role: sees selling prices only, never costs. */
 export function isCashierOnly(roleNames: string[] | undefined): boolean {
   const roles = roleNames ?? [];
-  return roles.includes("Cashier") && !roles.some((r) => r === "Super Admin" || r === "Manager" || r === "Partner");
+  return (
+    roles.includes("Cashier") &&
+    !roles.some((r) => r === "Super Admin" || r === "Manager" || r === "Partner")
+  );
 }
 
 export type RouteAccess = { unlimited: boolean; paths: string[]; governed: boolean };

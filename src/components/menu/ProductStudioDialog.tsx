@@ -27,6 +27,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { supabase } from "@/integrations/supabase/client";
 import { formatMoney, friendlyError } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
+import { duplicateProduct } from "@/lib/menu-names";
 import { MAX_PRODUCT_IMAGE_BYTES, uploadProductImage } from "@/lib/product-images";
 
 export type StudioProduct = {
@@ -431,6 +432,28 @@ export function ProductStudioDialog({
     mutationFn: async () => {
       if (!name.trim() && !nameAr.trim())
         throw new Error(tr("اسم المنتج مطلوب.", "Product name is required."));
+      // One product per name, so the cashier and the QR menu never show the same item twice.
+      const { data: active, error: activeError } = await supabase
+        .from("products")
+        .select("id, name, name_ar, category_id")
+        .eq("is_active", true);
+      if (activeError) throw activeError;
+      const twin = duplicateProduct(
+        {
+          id: product?.id,
+          name: name.trim() || nameAr.trim(),
+          name_ar: nameAr.trim() || null,
+          category_id: newCategory ? "__new__" : categoryId || null,
+        },
+        active ?? [],
+      );
+      if (twin)
+        throw new Error(
+          tr(
+            `فيه صنف بنفس الاسم في نفس القسم: "${twin.name_ar || twin.name}". عدّله هو بدل ما تضيف واحد جديد.`,
+            `A product with this name already exists in this category: "${twin.name}". Edit it instead of adding a new one.`,
+          ),
+        );
       let storedImage = imagePath;
       if (imageFile) storedImage = await uploadProductImage(imageFile, companyId);
 
@@ -709,14 +732,18 @@ export function ProductStudioDialog({
               <Plus className="me-1 size-4" />
               {tr("إضافة مكوّن آخر", "Add ingredient")}
             </Button>
-            {product?.track_stock !== false && !rows.some((row) => row.item_id && Number(row.quantity) > 0) && (
-              <p role="status" className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-300">
-                {tr(
-                  "من غير وصفة الكاشير مش هيقبل يبيع الصنف ده، ومش هيظهر في منيو الـ QR. ضيف مكوّن واحد على الأقل.",
-                  "Without a recipe the cashier won't sell this product and it won't show on the QR menu. Add at least one ingredient.",
-                )}
-              </p>
-            )}
+            {product?.track_stock !== false &&
+              !rows.some((row) => row.item_id && Number(row.quantity) > 0) && (
+                <p
+                  role="status"
+                  className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-300"
+                >
+                  {tr(
+                    "من غير وصفة الكاشير مش هيقبل يبيع الصنف ده، ومش هيظهر في منيو الـ QR. ضيف مكوّن واحد على الأقل.",
+                    "Without a recipe the cashier won't sell this product and it won't show on the QR menu. Add at least one ingredient.",
+                  )}
+                </p>
+              )}
           </section>
 
           {/* C — pricing */}

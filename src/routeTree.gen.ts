@@ -23,6 +23,7 @@ import { Route as AuthenticatedCashierRouteImport } from './routes/_authenticate
 import { Route as AuthenticatedDashboardRouteImport } from './routes/_authenticated/dashboard'
 import { Route as AuthenticatedExpensesRouteImport } from './routes/_authenticated/expenses'
 import { Route as AuthenticatedFinanceRouteImport } from './routes/_authenticated/finance'
+import { Route as AuthenticatedFloorRouteImport } from './routes/_authenticated/floor'
 import { Route as AuthenticatedGovernanceRouteImport } from './routes/_authenticated/governance'
 import { Route as AuthenticatedGuideRouteImport } from './routes/_authenticated/guide'
 import { Route as AuthenticatedHrRouteImport } from './routes/_authenticated/hr'
@@ -127,6 +128,11 @@ const AuthenticatedExpensesRoute = AuthenticatedExpensesRouteImport.update({
 const AuthenticatedFinanceRoute = AuthenticatedFinanceRouteImport.update({
   id: '/finance',
   path: '/finance',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedFloorRoute = AuthenticatedFloorRouteImport.update({
+  id: '/floor',
+  path: '/floor',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
 const AuthenticatedGovernanceRoute = AuthenticatedGovernanceRouteImport.update({
@@ -329,6 +335,7 @@ export interface FileRoutesByFullPath {
   '/dashboard': typeof AuthenticatedDashboardRoute
   '/expenses': typeof AuthenticatedExpensesRoute
   '/finance': typeof AuthenticatedFinanceRoute
+  '/floor': typeof AuthenticatedFloorRoute
   '/governance': typeof AuthenticatedGovernanceRoute
   '/guide': typeof AuthenticatedGuideRoute
   '/hr': typeof AuthenticatedHrRoute
@@ -380,6 +387,7 @@ export interface FileRoutesByTo {
   '/dashboard': typeof AuthenticatedDashboardRoute
   '/expenses': typeof AuthenticatedExpensesRoute
   '/finance': typeof AuthenticatedFinanceRoute
+  '/floor': typeof AuthenticatedFloorRoute
   '/governance': typeof AuthenticatedGovernanceRoute
   '/guide': typeof AuthenticatedGuideRoute
   '/hr': typeof AuthenticatedHrRoute
@@ -433,6 +441,7 @@ export interface FileRoutesById {
   '/_authenticated/dashboard': typeof AuthenticatedDashboardRoute
   '/_authenticated/expenses': typeof AuthenticatedExpensesRoute
   '/_authenticated/finance': typeof AuthenticatedFinanceRoute
+  '/_authenticated/floor': typeof AuthenticatedFloorRoute
   '/_authenticated/governance': typeof AuthenticatedGovernanceRoute
   '/_authenticated/guide': typeof AuthenticatedGuideRoute
   '/_authenticated/hr': typeof AuthenticatedHrRoute
@@ -486,6 +495,7 @@ export interface FileRouteTypes {
     | '/dashboard'
     | '/expenses'
     | '/finance'
+    | '/floor'
     | '/governance'
     | '/guide'
     | '/hr'
@@ -537,6 +547,7 @@ export interface FileRouteTypes {
     | '/dashboard'
     | '/expenses'
     | '/finance'
+    | '/floor'
     | '/governance'
     | '/guide'
     | '/hr'
@@ -589,6 +600,7 @@ export interface FileRouteTypes {
     | '/_authenticated/dashboard'
     | '/_authenticated/expenses'
     | '/_authenticated/finance'
+    | '/_authenticated/floor'
     | '/_authenticated/governance'
     | '/_authenticated/guide'
     | '/_authenticated/hr'
@@ -738,6 +750,13 @@ declare module '@tanstack/react-router' {
       path: '/finance'
       fullPath: '/finance'
       preLoaderRoute: typeof AuthenticatedFinanceRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/floor': {
+      id: '/_authenticated/floor'
+      path: '/floor'
+      fullPath: '/floor'
+      preLoaderRoute: typeof AuthenticatedFloorRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/governance': {
@@ -1004,6 +1023,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedDashboardRoute: typeof AuthenticatedDashboardRoute
   AuthenticatedExpensesRoute: typeof AuthenticatedExpensesRoute
   AuthenticatedFinanceRoute: typeof AuthenticatedFinanceRoute
+  AuthenticatedFloorRoute: typeof AuthenticatedFloorRoute
   AuthenticatedGovernanceRoute: typeof AuthenticatedGovernanceRoute
   AuthenticatedGuideRoute: typeof AuthenticatedGuideRoute
   AuthenticatedHrRoute: typeof AuthenticatedHrRoute
@@ -1047,6 +1067,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedDashboardRoute: AuthenticatedDashboardRoute,
   AuthenticatedExpensesRoute: AuthenticatedExpensesRoute,
   AuthenticatedFinanceRoute: AuthenticatedFinanceRoute,
+  AuthenticatedFloorRoute: AuthenticatedFloorRoute,
   AuthenticatedGovernanceRoute: AuthenticatedGovernanceRoute,
   AuthenticatedGuideRoute: AuthenticatedGuideRoute,
   AuthenticatedHrRoute: AuthenticatedHrRoute,
