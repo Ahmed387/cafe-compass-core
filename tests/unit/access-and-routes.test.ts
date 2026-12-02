@@ -2,13 +2,26 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 
-import { NAV_PERMISSIONS, canAccessRoute, landingRouteFor, personalAccess, routeAccessFor } from "../../src/lib/nav-access.ts";
+import {
+  NAV_PERMISSIONS,
+  canAccessRoute,
+  landingRouteFor,
+  personalAccess,
+  routeAccessFor,
+} from "../../src/lib/nav-access.ts";
 import { HUBS, hubForPath } from "../../src/modules/shell/hubs.ts";
 
 const ROUTES = new Set(
   readdirSync(new URL("../../src/routes/_authenticated/", import.meta.url))
     .filter((f) => f.endsWith(".tsx") && f !== "route.tsx")
-    .map((f) => "/" + f.replace(/\.tsx$/, "").replace(/\.index$/, "").replace(/\.\$[^.]+$/, "")),
+    .map(
+      (f) =>
+        "/" +
+        f
+          .replace(/\.tsx$/, "")
+          .replace(/\.index$/, "")
+          .replace(/\.\$[^.]+$/, ""),
+    ),
 );
 const routeExists = (path: string) => ROUTES.has(path);
 
@@ -26,7 +39,8 @@ test("every hub tab and hub entry is a real page", () => {
     assert.ok(routeExists(hub.path), `hub ${hub.id} → ${hub.path}`);
     for (const tab of hub.tabs) {
       assert.ok(routeExists(tab.to), `hub ${hub.id} tab → ${tab.to}`);
-      for (const child of tab.children ?? []) assert.ok(routeExists(child.to), `hub ${hub.id} ${tab.to} → ${child.to}`);
+      for (const child of tab.children ?? [])
+        assert.ok(routeExists(child.to), `hub ${hub.id} ${tab.to} → ${child.to}`);
     }
   }
   assert.ok(existsSync(new URL("../../src/routes/menu.tsx", import.meta.url)), "public menu page");
@@ -81,7 +95,20 @@ test("navigation shows 15 main pages, and every merged page is still reachable",
   const main = HUBS.flatMap((hub) => hub.tabs);
   assert.equal(main.length, 15, main.map((t) => t.to).join(", "));
   const reachable = new Set(main.flatMap((t) => [t.to, ...(t.children ?? []).map((c) => c.to)]));
-  for (const page of ["/floor", "/refunds", "/warehouse", "/recipes", "/addons", "/partners", "/partner-tabs", "/roles", "/qr", "/audit", "/guide"]) {
+  for (const page of [
+    "/floor",
+    "/bar-orders",
+    "/refunds",
+    "/warehouse",
+    "/recipes",
+    "/addons",
+    "/partners",
+    "/partner-tabs",
+    "/roles",
+    "/qr",
+    "/audit",
+    "/guide",
+  ]) {
     assert.ok(reachable.has(page), `${page} lost from navigation`);
     assert.equal(hubForPath(page) !== undefined, true, `${page} has no hub`);
   }

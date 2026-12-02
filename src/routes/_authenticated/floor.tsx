@@ -158,7 +158,7 @@ function FloorPage() {
       leavingId: gone?.id ?? null,
       total: s ? formatMoney(sessionTotal(s.lines ?? []), "EGP", lang) : null,
       minutes: s ? minutesSince(s.opened_at, now) : null,
-      stage: s ? tableStage(s, now) : null,
+      stage: s ? tableStage(s) : null,
       round: s?.rounds ?? 0,
     };
   });

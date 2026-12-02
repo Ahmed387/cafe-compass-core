@@ -19,6 +19,7 @@ import { Route as AuthenticatedAddonsRouteImport } from './routes/_authenticated
 import { Route as AuthenticatedAnalyticsRouteImport } from './routes/_authenticated/analytics'
 import { Route as AuthenticatedAuditRouteImport } from './routes/_authenticated/audit'
 import { Route as AuthenticatedBarRouteImport } from './routes/_authenticated/bar'
+import { Route as AuthenticatedBarOrdersRouteImport } from './routes/_authenticated/bar-orders'
 import { Route as AuthenticatedCashierRouteImport } from './routes/_authenticated/cashier'
 import { Route as AuthenticatedDashboardRouteImport } from './routes/_authenticated/dashboard'
 import { Route as AuthenticatedExpensesRouteImport } from './routes/_authenticated/expenses'
@@ -108,6 +109,11 @@ const AuthenticatedAuditRoute = AuthenticatedAuditRouteImport.update({
 const AuthenticatedBarRoute = AuthenticatedBarRouteImport.update({
   id: '/bar',
   path: '/bar',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedBarOrdersRoute = AuthenticatedBarOrdersRouteImport.update({
+  id: '/bar-orders',
+  path: '/bar-orders',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
 const AuthenticatedCashierRoute = AuthenticatedCashierRouteImport.update({
@@ -331,6 +337,7 @@ export interface FileRoutesByFullPath {
   '/analytics': typeof AuthenticatedAnalyticsRoute
   '/audit': typeof AuthenticatedAuditRoute
   '/bar': typeof AuthenticatedBarRoute
+  '/bar-orders': typeof AuthenticatedBarOrdersRoute
   '/cashier': typeof AuthenticatedCashierRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
   '/expenses': typeof AuthenticatedExpensesRoute
@@ -383,6 +390,7 @@ export interface FileRoutesByTo {
   '/analytics': typeof AuthenticatedAnalyticsRoute
   '/audit': typeof AuthenticatedAuditRoute
   '/bar': typeof AuthenticatedBarRoute
+  '/bar-orders': typeof AuthenticatedBarOrdersRoute
   '/cashier': typeof AuthenticatedCashierRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
   '/expenses': typeof AuthenticatedExpensesRoute
@@ -437,6 +445,7 @@ export interface FileRoutesById {
   '/_authenticated/analytics': typeof AuthenticatedAnalyticsRoute
   '/_authenticated/audit': typeof AuthenticatedAuditRoute
   '/_authenticated/bar': typeof AuthenticatedBarRoute
+  '/_authenticated/bar-orders': typeof AuthenticatedBarOrdersRoute
   '/_authenticated/cashier': typeof AuthenticatedCashierRoute
   '/_authenticated/dashboard': typeof AuthenticatedDashboardRoute
   '/_authenticated/expenses': typeof AuthenticatedExpensesRoute
@@ -491,6 +500,7 @@ export interface FileRouteTypes {
     | '/analytics'
     | '/audit'
     | '/bar'
+    | '/bar-orders'
     | '/cashier'
     | '/dashboard'
     | '/expenses'
@@ -543,6 +553,7 @@ export interface FileRouteTypes {
     | '/analytics'
     | '/audit'
     | '/bar'
+    | '/bar-orders'
     | '/cashier'
     | '/dashboard'
     | '/expenses'
@@ -596,6 +607,7 @@ export interface FileRouteTypes {
     | '/_authenticated/analytics'
     | '/_authenticated/audit'
     | '/_authenticated/bar'
+    | '/_authenticated/bar-orders'
     | '/_authenticated/cashier'
     | '/_authenticated/dashboard'
     | '/_authenticated/expenses'
@@ -722,6 +734,13 @@ declare module '@tanstack/react-router' {
       path: '/bar'
       fullPath: '/bar'
       preLoaderRoute: typeof AuthenticatedBarRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/bar-orders': {
+      id: '/_authenticated/bar-orders'
+      path: '/bar-orders'
+      fullPath: '/bar-orders'
+      preLoaderRoute: typeof AuthenticatedBarOrdersRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/cashier': {
@@ -1019,6 +1038,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedAnalyticsRoute: typeof AuthenticatedAnalyticsRoute
   AuthenticatedAuditRoute: typeof AuthenticatedAuditRoute
   AuthenticatedBarRoute: typeof AuthenticatedBarRoute
+  AuthenticatedBarOrdersRoute: typeof AuthenticatedBarOrdersRoute
   AuthenticatedCashierRoute: typeof AuthenticatedCashierRoute
   AuthenticatedDashboardRoute: typeof AuthenticatedDashboardRoute
   AuthenticatedExpensesRoute: typeof AuthenticatedExpensesRoute
@@ -1063,6 +1083,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedAnalyticsRoute: AuthenticatedAnalyticsRoute,
   AuthenticatedAuditRoute: AuthenticatedAuditRoute,
   AuthenticatedBarRoute: AuthenticatedBarRoute,
+  AuthenticatedBarOrdersRoute: AuthenticatedBarOrdersRoute,
   AuthenticatedCashierRoute: AuthenticatedCashierRoute,
   AuthenticatedDashboardRoute: AuthenticatedDashboardRoute,
   AuthenticatedExpensesRoute: AuthenticatedExpensesRoute,

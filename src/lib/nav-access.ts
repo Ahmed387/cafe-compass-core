@@ -11,7 +11,7 @@ export const NAV_PERMISSIONS: Record<string, string[] | ["*"]> = {
   "Super Admin": ["*"],
 
   // Cashier: operational POS and own shift drawer only.
-  Cashier: ["/operations", "/pos", "/floor", "/orders", "/shifts", "/qr", "/guide"],
+  Cashier: ["/operations", "/pos", "/floor", "/bar-orders", "/orders", "/shifts", "/qr", "/guide"],
 
   // Manager: operational floor, catalog, inventory, purchases, staff and reports.
   Manager: [
@@ -23,6 +23,7 @@ export const NAV_PERMISSIONS: Record<string, string[] | ["*"]> = {
     "/governance",
     "/pos",
     "/floor",
+    "/bar-orders",
     "/orders",
     "/shifts",
     "/refunds",

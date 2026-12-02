@@ -6,6 +6,9 @@ import {
   baseLabels,
   floorConfig,
   tableStage,
+  pendingRounds,
+  markRoundServed,
+  type SessionLine,
   floorLabels,
   letterLabel,
   nextExtraLabel,
@@ -74,18 +77,36 @@ describe("floor tables", () => {
 });
 
 describe("table stage for the hall", () => {
-  const t0 = Date.parse("2026-12-02T12:00:00Z");
-  it("is ordering until a round is sent, preparing for 5 minutes, then served", () => {
-    const opened = new Date(t0).toISOString();
-    assert.equal(tableStage({ rounds: 0, opened_at: opened }, t0 + 60000), "ordering");
-    const sent = new Date(t0 + 60000).toISOString();
-    assert.equal(
-      tableStage({ rounds: 1, opened_at: opened, updated_at: sent }, t0 + 3 * 60000),
-      "preparing",
+  const line = (key: string, served?: boolean) =>
+    ({
+      key,
+      product_id: "p",
+      product_name: "Latte",
+      size_id: null,
+      size_name: null,
+      unit_price: 50,
+      is_taxable: false,
+      quantity: 1,
+      modifiers: [],
+      ...(served ? { served } : {}),
+    }) as SessionLine;
+  it("is ordering until a round is sent, preparing until the bar marks it delivered", () => {
+    assert.equal(tableStage({ rounds: 0, lines: [] }), "ordering");
+    const lines = [line("a-r1"), line("b-r1"), line("c-r2")];
+    assert.equal(tableStage({ rounds: 2, lines }), "preparing");
+    assert.deepEqual(
+      pendingRounds(lines).map((r) => [r.round, r.lines.length]),
+      [
+        [1, 2],
+        [2, 1],
+      ],
     );
-    assert.equal(
-      tableStage({ rounds: 1, opened_at: opened, updated_at: sent }, t0 + 7 * 60000),
-      "served",
+    const one = markRoundServed(lines, 1);
+    assert.deepEqual(
+      pendingRounds(one).map((r) => r.round),
+      [2],
     );
+    assert.equal(tableStage({ rounds: 2, lines: one }), "preparing");
+    assert.equal(tableStage({ rounds: 2, lines: markRoundServed(one, 2) }), "served");
   });
 });

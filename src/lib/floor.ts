@@ -20,6 +20,8 @@ export type SessionLine = {
   offer_id?: string | null | undefined;
   bundle_key?: string | null | undefined;
   custom?: boolean | undefined;
+  /** Marked on the orders page when the round reached the table. */
+  served?: boolean | undefined;
 };
 
 export type TableSession = {
@@ -140,20 +142,41 @@ export function castFor(sessionId: string, guests: number, castSize: number): nu
   return Array.from({ length: n }, (_, i) => (h + i * 7) % castSize);
 }
 
-/** Minutes a round takes at the bar before the hall shows it as served. */
-export const PREP_MINUTES = 5;
-
 /**
  * Where a table is in its visit, for the hall's animations:
- * ordering (seated, nothing sent yet) → preparing (a round went to the bar) → served.
+ * ordering (seated, nothing sent yet) → preparing (a round waits at the bar) → served (the bar
+ * marked every round "تم التسليم" on the orders page).
  */
 export type TableStage = "ordering" | "preparing" | "served";
 
-export function tableStage(
-  s: Pick<TableSession, "rounds" | "opened_at" | "updated_at">,
-  now: number = Date.now(),
-): TableStage {
-  if (!s.rounds) return "ordering";
-  const last = new Date(s.updated_at ?? s.opened_at).getTime();
-  return now - last < PREP_MINUTES * 60000 ? "preparing" : "served";
+export function tableStage(s: Pick<TableSession, "rounds" | "lines">): TableStage {
+  const lines = s.lines ?? [];
+  if (!s.rounds || lines.length === 0) return "ordering";
+  return lines.some((l) => !l.served) ? "preparing" : "served";
+}
+
+/** The round a line came in with (its key ends in -rN). */
+export function lineRound(line: Pick<SessionLine, "key">): number {
+  const m = /-r(\d+)$/.exec(line.key);
+  return m ? Number(m[1]) : 1;
+}
+
+/** Rounds still waiting at the bar, oldest first, each with its lines. */
+export function pendingRounds(
+  lines: SessionLine[],
+): Array<{ round: number; lines: SessionLine[] }> {
+  const byRound = new Map<number, SessionLine[]>();
+  for (const l of lines) {
+    if (l.served) continue;
+    const r = lineRound(l);
+    byRound.set(r, [...(byRound.get(r) ?? []), l]);
+  }
+  return [...byRound.entries()]
+    .sort((a, b) => a[0] - b[0])
+    .map(([round, ls]) => ({ round, lines: ls }));
+}
+
+/** Marks one round as delivered to the table. */
+export function markRoundServed(lines: SessionLine[], round: number): SessionLine[] {
+  return lines.map((l) => (lineRound(l) === round ? { ...l, served: true } : l));
 }
