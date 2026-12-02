@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { InfoTip } from "@/components/shared/InfoTip";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { rangeLabel } from "@/core/finance/business-dates";
 import { supabase } from "@/integrations/supabase/client";
@@ -84,6 +85,7 @@ export function PartnerDividendsPanel({ partnerId }: { partnerId: string }) {
     onError: (e) => toast.error(friendlyError(e, lang)),
   });
 
+  const [confirmPay, setConfirmPay] = useState<{ id: string; net: number } | null>(null);
   const { ask, dialog } = useReasonPrompt();
   const undo = useMutation({
     mutationFn: async (payoutId: string) => {
@@ -101,6 +103,30 @@ export function PartnerDividendsPanel({ partnerId }: { partnerId: string }) {
   return (
     <div className="grid gap-2 rounded-lg border border-border bg-card p-3">
       {dialog}
+      <Dialog open={confirmPay !== null} onOpenChange={(o) => !o && setConfirmPay(null)}>
+        <DialogContent dir={ar ? "rtl" : "ltr"} className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>{ar ? "تأكيد صرف الربح" : "Confirm payout"}</DialogTitle>
+            <DialogDescription>
+              {ar
+                ? `هيخرج ${money(confirmPay?.net ?? 0)} ${method === "cash" ? "كاش من الخزنة" : "تحويل بنكي / إنستاباي"} للشريك. متأكد؟`
+                : `${money(confirmPay?.net ?? 0)} leaves the ${method === "cash" ? "cash box" : "bank"} to the partner. Sure?`}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="gap-2">
+            <Button variant="outline" onClick={() => setConfirmPay(null)}>{ar ? "رجوع" : "Back"}</Button>
+            <Button
+              disabled={payout.isPending}
+              onClick={() => {
+                if (confirmPay) payout.mutate(confirmPay.id);
+                setConfirmPay(null);
+              }}
+            >
+              {ar ? "اصرف" : "Pay out"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       <div className="flex items-center gap-1.5">
         <p className="text-sm font-semibold">{ar ? "الأرباح وصرفها" : "Dividends & payout"}</p>
         <InfoTip>
@@ -142,7 +168,7 @@ export function PartnerDividendsPanel({ partnerId }: { partnerId: string }) {
                         <SelectItem value="bank">{ar ? "تحويل بنكي / إنستاباي" : "Bank / InstaPay"}</SelectItem>
                       </SelectContent>
                     </Select>
-                    <Button size="sm" disabled={payout.isPending} onClick={() => payout.mutate(r.id)}>
+                    <Button size="sm" disabled={payout.isPending} onClick={() => setConfirmPay({ id: r.id, net })}>
                       {ar ? "صرف الربح" : "Pay out"}
                     </Button>
                   </div>

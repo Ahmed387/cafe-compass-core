@@ -166,6 +166,13 @@ export function PaySalaryDialog({
           </DialogDescription>
         </DialogHeader>
 
+        {toDay > todayIso() && (
+          <p className="rounded-xl bg-amber-500/10 p-3 text-xs text-amber-700">
+            {ar
+              ? `الشهر ده لسه مخلصش (بيخلص ${toDay}). لو صرفت دلوقتي، أي غياب أو جزاء أو سلفة تتسجل بعد النهارده مش هتتخصم من المرتب ده، هتتخصم الشهر الجاي.`
+              : `This month has not ended yet (ends ${toDay}). Absences, penalties or advances recorded after today won't come off this pay; they move to next month.`}
+          </p>
+        )}
         <div className="space-y-1.5 rounded-xl border border-border p-3 text-sm">
           {lines
             .filter((l) => l.value > 0 || l.sign === "+")

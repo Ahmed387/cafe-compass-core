@@ -275,7 +275,7 @@ export function PaymentBreakdown({
 }) {
   const ar = lang === "ar";
   const money = (v: number) => formatMoney(v, currency, lang);
-  const keys = Object.keys(TENDER_LABELS) as TenderKey[];
+  const keys = (Object.keys(TENDER_LABELS) as TenderKey[]).filter((k) => k !== "visa" || Number(tenders.visa ?? 0) !== 0);
   return (
     <CollapsibleSection title={ar ? "توزيع الإيرادات حسب طريقة الدفع" : "Revenue breakdown by payment method"}>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
@@ -301,17 +301,14 @@ export function ShiftPaymentBreakdown({ branchId, shiftId, currency, lang }: { b
   const t = engine.data?.totals;
   if (!t) return null;
   const ar = lang === "ar";
-  const items: Array<{
-    key: TenderKey;
-    icon: typeof Banknote;
-    featured?: boolean;
-  }> = [
+  type Item = { key: TenderKey; icon: typeof Banknote; featured?: boolean };
+  const items: Item[] = ([
     { key: "cash", icon: Banknote, featured: true },
     { key: "instapay", icon: Landmark },
     { key: "visa", icon: CreditCard },
     { key: "wallet", icon: WalletCards },
     { key: "partner_tab", icon: Users },
-  ];
+  ] as Item[]).filter((it) => it.key !== "visa" || Number(t.tenders.visa ?? 0) !== 0);
   return (
     <section className="space-y-3" aria-labelledby="shift-revenue-heading">
       <div className="flex min-w-0 items-center gap-3">

@@ -822,7 +822,7 @@ export const dict: Dict = {
   "purch.cancelTitle": { en: "Cancel purchase", ar: "إلغاء فاتورة الشراء" },
   "purch.cancelHint": {
     en: "Cancelling a received purchase removes the quantities back out of stock.",
-    ar: "إلغاء فاتورة مستلمة يسحب الكميات من المخزون مرة أخرى.",
+    ar: "إلغاء فاتورة مستلمة يسحب الكميات من المخزون مرة أخرى، وأي فلوس اتدفعت فيها بترجع الخزنة.",
   },
   "purch.statusDraft": { en: "Draft", ar: "مسودة" },
   "purch.statusReceived": { en: "Received", ar: "مستلمة" },
@@ -1272,15 +1272,15 @@ export const dict: Dict = {
   },
   "pos.stuckShiftClose": {
     en: "Close the stuck shift and start a new one",
-    ar: "إغلاق الوردية العالقة وبدء وردية جديدة",
+    ar: "إغلاق وردية الكاشير التاني وبدء وردية جديدة",
   },
   "pos.stuckShiftConfirm": {
     en: "The stuck shift will be closed with its expected cash and the action will be logged. Continue?",
-    ar: "سيتم إغلاق الوردية العالقة بالنقدية المتوقعة وتسجيل العملية في سجل التغييرات. هل تريد المتابعة؟",
+    ar: "الوردية دي لسه شغالة عند كاشير تاني. لو قفلتها هتتقفل بالنقدية المتوقعة من غير عدّ الدرج، والعملية هتتسجل. اقفلها بس لو الكاشير مشي ونسي يقفلها. متابعة؟",
   },
   "pos.stuckShiftClosed": {
     en: "Stuck shift closed — you can open a new shift now",
-    ar: "تم إغلاق الوردية العالقة — يمكنك بدء وردية جديدة الآن",
+    ar: "اتقفلت الوردية القديمة — تقدر تفتح وردية جديدة دلوقتي",
   },
   "common.confirm": { en: "Confirm", ar: "تأكيد" },
   "inv.noModifiersYet": {

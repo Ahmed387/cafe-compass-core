@@ -113,12 +113,18 @@ const CATEGORY_LABELS: Record<string, { en: string; ar: string }> = {
   purchase_payment: { en: "Supplier payment", ar: "دفع لمورد" },
   expense: { en: "Expense", ar: "مصروف" },
   salary: { en: "Salary", ar: "راتب" },
+  salary_cancel_refund: { en: "Salary payment cancelled", ar: "إلغاء صرف مرتب (رجعت)" },
   partner_withdrawal: { en: "Partner withdrawal", ar: "سحب شريك" },
   partner_tab_settlement: { en: "Partner tab payment", ar: "سداد حساب شريك" },
   capital_contribution: { en: "Capital", ar: "رأس مال" },
   transfer_in: { en: "Transfer in", ar: "تحويل داخل" },
   transfer_out: { en: "Transfer out", ar: "تحويل خارج" },
   manual: { en: "Manual", ar: "يدوي" },
+  purchase_return_refund: { en: "Supplier refund", ar: "استرداد من مورد" },
+  purchase_cancel_refund: { en: "Cancelled purchase refund", ar: "رجوع فلوس فاتورة ملغية" },
+  salary_advance: { en: "Staff advance", ar: "سلفة موظف" },
+  partner_dividend: { en: "Partner dividend", ar: "أرباح شريك" },
+  partner_advance: { en: "Partner advance", ar: "سلفة شريك" },
 };
 
 function monthRange() {

@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { ProfitCenter } from "@/modules/finance/ProfitCenter";
+import { useReasonPrompt } from "@/components/ReasonPrompt";
 import { toast } from "sonner";
 
 import { EmptyState, NoPermission, PageHeader } from "@/components/layout/AppShell";
@@ -185,12 +186,13 @@ function ExpensesTab() {
       ),
   });
 
+  const reasonPrompt = useReasonPrompt();
   const setStatus = useMutation({
-    mutationFn: async ({ id, status }: { id: string; status: "active" | "cancelled" }) => {
-      const { error } = await supabase.rpc("review_expense", {
-        _expense_id: id,
-        _decision: status === "cancelled" ? "cancel" : "restore",
-      });
+    mutationFn: async ({ id, status, reason }: { id: string; status: "active" | "cancelled"; reason?: string }) => {
+      const { error } =
+        status === "cancelled"
+          ? await supabase.rpc("cancel_expense" as never, { _expense_id: id, _reason: reason ?? "" } as never)
+          : await supabase.rpc("review_expense", { _expense_id: id, _decision: "restore" });
       if (error) throw error;
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["expenses"] }),
@@ -238,6 +240,7 @@ function ExpensesTab() {
 
   return (
     <div className="space-y-4">
+      {reasonPrompt.dialog}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Card className="min-w-[220px]">
           <CardHeader className="pb-2">
@@ -404,7 +407,16 @@ function ExpensesTab() {
                         <Button
                           size="sm"
                           variant="ghost"
-                          onClick={() => setStatus.mutate({ id: row.id, status: "cancelled" })}
+                          onClick={async () => {
+                            const reason = await reasonPrompt.ask({
+                              title: lang === "ar" ? "إلغاء المصروف" : "Cancel expense",
+                              description: lang === "ar" ? "اكتب ليه بتلغيه، السبب بيتسجل في سجل العمليات." : "Why? The reason is kept in the audit log.",
+                              minLength: 5,
+                              destructive: true,
+                              confirmLabel: t("fin.cancel"),
+                            });
+                            if (reason) setStatus.mutate({ id: row.id, status: "cancelled", reason });
+                          }}
                         >
                           {t("fin.cancel")}
                         </Button>
@@ -445,6 +457,11 @@ function ExpensesTab() {
               />
             </div>
           </div>
+          {correctReason.trim().length < 5 && (
+            <p className="text-xs text-muted-foreground">
+              {lang === "ar" ? "اكتب سبب التعديل (5 حروف على الأقل) عشان زرار الحفظ يشتغل." : "Type a reason (5+ letters) to enable Save."}
+            </p>
+          )}
           <DialogFooter>
             <Button
               disabled={correctReason.trim().length < 5 || correctAmountMutation.isPending}

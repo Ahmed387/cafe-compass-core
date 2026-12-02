@@ -429,8 +429,13 @@ function OffersPage() {
       });
       if (error) throw error;
     },
-    onSuccess: async () => {
+    onSuccess: async (_d, v) => {
       await queryClient.invalidateQueries({ queryKey: ["product-offers"] });
+      toast.success(
+        v.is_active
+          ? lang === "ar" ? "العرض اتوقف ومش هيظهر في الكاشير" : "Offer paused; hidden at the till"
+          : lang === "ar" ? "العرض اتفعّل" : "Offer enabled",
+      );
     },
     onError: (error) => toast.error(friendlyError(error, lang)),
   });

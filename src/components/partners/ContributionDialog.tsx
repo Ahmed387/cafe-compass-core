@@ -134,8 +134,8 @@ export function ContributionDialog({
             ? "اتسجل القرض. هيترد من الأرباح قبل التوزيع."
             : "Loan recorded. It is repaid from profit before payouts."
           : ar
-            ? "اتسجلت المساهمة. النسب الجديدة هتبدأ من أول الشهر الجاي."
-            : "Contribution recorded. New shares start next month.",
+            ? "اتسجلت المساهمة. لو ده أول رأس مال للشريك بتبدأ نسبته من النهارده، ولو زيادة على رأس مال قديم النسب الجديدة بتبدأ من أول الشهر الجاي."
+            : "Contribution recorded. A first contribution counts from today; a top-up changes shares from next month.",
       );
       onClose();
     },

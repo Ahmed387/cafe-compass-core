@@ -1203,7 +1203,7 @@ function PosPage() {
       branchName: me?.branches.find((b) => b.id === currentBranchId)?.name ?? null,
       cashierName: me?.profile.display_name ?? me?.profile.first_name ?? null,
       openedAt: shift.data.opened_at,
-      tenders: tenderLabels.map((tl) => ({
+      tenders: tenderLabels.filter((tl) => tl.key !== "visa" || Number(t?.tenders.visa ?? 0) !== 0).map((tl) => ({
         label: ar ? tl.ar : tl.en,
         amount: t?.tenders[tl.key] ?? 0,
         count: t?.tenderCounts[tl.key] ?? 0,
@@ -3470,8 +3470,8 @@ function PosPage() {
                   <Row
                     label={
                       lang === "ar"
-                        ? `أصناف ملغية (${shiftRefunds.data.cancelCount}) · مش مرتجع ومش من الدرج`
-                        : `Cancelled items (${shiftRefunds.data.cancelCount}) · not refunds, not drawer money`
+                        ? `أصناف ملغية (${shiftRefunds.data.cancelCount}) · فلوسها رجعت للزبون من الدرج (مش محسوبة مرتجع)`
+                        : `Cancelled items (${shiftRefunds.data.cancelCount}) · paid back from the drawer (not counted as refunds)`
                     }
                     value={formatMoney(shiftRefunds.data.cancelTotal, currency, lang)}
                   />

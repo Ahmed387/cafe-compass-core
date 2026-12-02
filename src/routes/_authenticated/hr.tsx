@@ -22,6 +22,7 @@ import { useI18n } from "@/lib/i18n";
 import { jobTitleLabel } from "@/lib/job-titles";
 import { EmployeeDrawer, JOB_TITLES, type HrRow } from "@/components/hr/EmployeeDrawer";
 import { PaySalaryDialog, type IssuedSalary } from "@/components/hr/PaySalaryDialog";
+import { useReasonPrompt } from "@/components/ReasonPrompt";
 import { SalaryPnlMonthDialog, type SalaryLineForMonth } from "@/components/hr/SalaryPnlMonthDialog";
 import { monthLabel, profitMonthOf } from "@/core/finance/salary-month";
 import { matches, SmartFilterBar } from "@/modules/shell/SmartFilterBar";
@@ -145,6 +146,34 @@ function HrPage() {
   const refresh = () => qc.invalidateQueries({ queryKey: ["hr-preview"] });
 
   const [paying, setPaying] = useState<Row | null>(null);
+  const reason = useReasonPrompt();
+  const cancelPay = useMutation({
+    mutationFn: async (v: { id: string; reason: string }) => {
+      const { data, error } = await supabase.rpc("cancel_salary_payment" as never, { _payment_id: v.id, _reason: v.reason } as never);
+      if (error) throw error;
+      return data as unknown as { money_back: number };
+    },
+    onSuccess: (d) => {
+      toast.success(ar ? `اتلغى الصرف ورجع ${money(Number(d?.money_back ?? 0))} للخزنة.` : `Payment cancelled; ${money(Number(d?.money_back ?? 0))} back to the cash box.`);
+      qc.invalidateQueries({ queryKey: ["salary-payments"] });
+      refresh();
+    },
+    onError: (e) => toast.error(friendlyError(e, lang)),
+  });
+  const askCancelPay = async (r: Row) => {
+    const line = issuedFor(r.user_id).find((x) => x.paid_at);
+    if (!line) return;
+    const why = await reason.ask({
+      title: ar ? `إلغاء صرف مرتب ${r.employee_name}` : `Cancel ${r.employee_name}'s salary payment`,
+      description: ar
+        ? `هيرجع ${money(Number(line.net_amount))} للخزنة اللي اتصرف منها، والسلف والجزاءات اللي اتخصمت هترجع عليه تاني، والمرتب هيطلع من حساب الأرباح.`
+        : `${money(Number(line.net_amount))} goes back to the cash box; deducted advances and penalties are owed again.`,
+      minLength: 3,
+      confirmLabel: ar ? "إلغاء الصرف" : "Cancel payment",
+      destructive: true,
+    });
+    if (why) cancelPay.mutate({ id: line.id, reason: why });
+  };
   const [movingMonth, setMovingMonth] = useState<SalaryLineForMonth | null>(null);
 
   // Salary lines already issued for this month (paid or not), to tell "paid" from "issued, unpaid".
@@ -288,7 +317,23 @@ function HrPage() {
                         ) : null;
                       })}
                       {isPaid(r.user_id) ? (
-                        <Badge variant="secondary">{ar ? "اتصرف" : "Paid"}</Badge>
+                        <>
+                          <Badge variant="secondary">{ar ? "اتصرف" : "Paid"}</Badge>
+                          {manage && (
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              className="h-7 px-2 text-xs text-destructive"
+                              disabled={cancelPay.isPending}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                void askCancelPay(r);
+                              }}
+                            >
+                              {ar ? "إلغاء الصرف" : "Undo"}
+                            </Button>
+                          )}
+                        </>
                       ) : (
                         manage &&
                         (Number(r.prorated_salary) > 0 || unpaidLine(r.user_id)) && (
@@ -317,6 +362,7 @@ function HrPage() {
           : "Click an employee to edit or add a bonus/penalty; press Pay to pay their salary on the date you choose — advances and penalties are deducted automatically. Anything above this month's pay is deducted next month."}
       </p>
 
+      {reason.dialog}
       <SalaryPnlMonthDialog line={movingMonth} currency={currency} lang={lang === "ar" ? "ar" : "en"} onClose={() => setMovingMonth(null)} />
       <PaySalaryDialog row={paying} issued={paying ? unpaidLine(paying.user_id) : null} start={start} end={end} currency={currency} onClose={() => setPaying(null)} />
       <EmployeeDrawer row={selected ? rows.find((x) => x.user_id === selected.user_id) ?? selected : null} onClose={() => setSelected(null)} editable={superAdmin.data === true} canBonus={manage} currency={currency} periodEnd={end} />

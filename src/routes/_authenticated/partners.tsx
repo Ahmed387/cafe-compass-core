@@ -137,18 +137,32 @@ function PartnersPage() {
 
   const createPartner = useMutation({
     mutationFn: async () => {
-      const { error } = await supabase.rpc("create_partner_entry", {
+      const { data: id, error } = await supabase.rpc("create_partner_entry", {
         _name: partnerForm.name,
         ...(partnerForm.email ? { _email: partnerForm.email } : {}),
         ...(partnerForm.phone ? { _phone: partnerForm.phone } : {}),
       });
       if (error) throw error;
+      // An email that already has a login here: link that account right away so the
+      // partner sees their own page without a second step.
+      if (partnerForm.email.trim() && id) {
+        const { error: linkError } = await supabase.rpc("link_partner_account", {
+          _partner_id: id as unknown as string,
+          _email: partnerForm.email.trim(),
+        });
+        return { linked: !linkError };
+      }
+      return { linked: false };
     },
-    onSuccess: () => {
+    onSuccess: (res) => {
       setOpenPartner(false);
       setPartnerForm({ name: "", email: "", phone: "" });
       queryClient.invalidateQueries({ queryKey: ["partners"] });
-      toast.success(lang === "ar" ? "تم إضافة الشريك." : "Partner added.");
+      toast.success(
+        res?.linked
+          ? lang === "ar" ? "تم إضافة الشريك واتربط بحسابه، يقدر يدخل ويشوف صفحته." : "Partner added and linked to their login."
+          : lang === "ar" ? "تم إضافة الشريك." : "Partner added.",
+      );
     },
     onError: (error) => toast.error(friendlyError(error, lang)),
   });

@@ -173,7 +173,9 @@ export function PartnerStatementDialog({
                     {formatDate(row.transaction_date, lang)}
                   </TableCell>
                   <TableCell className="min-w-40 text-start">
-                    {row.description ?? row.transaction_type}
+                    {row.description || (lang === "ar"
+                      ? ({ profit_distribution: "توزيع أرباح", withdrawal: "سحب", capital_contribution: "مساهمة رأس مال", adjustment: "تسوية" } as Record<string, string>)[row.transaction_type] ?? row.transaction_type
+                      : row.transaction_type.replace(/_/g, " "))}
                   </TableCell>
                   <TableCell
                     className={`w-36 whitespace-nowrap text-end tabular-nums ${

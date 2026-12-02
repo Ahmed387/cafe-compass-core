@@ -406,6 +406,9 @@ function PayoutHistory({
       // Who would end up owing money because they already withdrew this profit.
       const rpc = supabase.rpc.bind(supabase) as unknown as (fn: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: Error | null }>;
       const effect = await rpc("payout_reverse_effect", { _distribution_id: id });
+      // Something blocks the reversal (e.g. a dividend already paid in cash): say so now,
+      // before asking for a reason that would be thrown away.
+      if (effect.error) throw effect.error;
       const negative = ((effect.data as { negative?: Array<{ name: string; after: number }> } | null)?.negative ?? []);
       const reason = await ask({
         title: ar ? "عكس توزيع الأرباح" : "Reverse this payout",

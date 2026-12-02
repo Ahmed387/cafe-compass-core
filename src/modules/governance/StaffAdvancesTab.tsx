@@ -172,7 +172,7 @@ export function StaffAdvancesTab({ staff, canPayroll }: { staff: Person[]; canPa
                     <TableCell>{personName(row.user_profiles)}</TableCell>
                     <TableCell className="tabular-nums">{money(Number(row.amount))}</TableCell>
                     <TableCell>{monthLabel(row.deduct_from ?? row.advance_date, lang)}</TableCell>
-                    <TableCell className="tabular-nums text-xs">{money(Number(row.deducted_amount))} / {money(Math.max(left, 0))}</TableCell>
+                    <TableCell className="tabular-nums text-xs">{row.status === "cancelled" ? (ar ? "اتلغت، مفيش حاجة عليه" : "Cancelled, nothing owed") : `${money(Number(row.deducted_amount))} / ${money(Math.max(left, 0))}`}</TableCell>
                     <TableCell className="text-muted-foreground">{row.reason ?? "—"}</TableCell>
                     <TableCell>
                       <Badge variant={row.status === "cancelled" ? "outline" : done ? "secondary" : "default"}>

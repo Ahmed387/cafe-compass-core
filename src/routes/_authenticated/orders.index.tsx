@@ -160,7 +160,7 @@ function OrdersPage() {
     let query = supabase
       .from("orders")
       .select(
-        "id, order_number, order_type, table_number, status, subtotal, discount_amount, tax_amount, total, created_at, cancel_reason, customer_id, customer_name, customer_phone, notes, shift_id, user_profiles!orders_created_by_fkey(display_name, first_name, last_name), order_items(id, product_name, size_name, unit_price, quantity, line_total, status, void_reason, notes, order_item_modifiers(name)), order_payments(method_key, amount), order_refunds(amount, method_key, status, origin), partner_tab_orders(id, total_amount, is_settled, partner_tab_settlements(mode, method_key, settled_on, status))",
+        "id, order_number, order_type, table_number, status, subtotal, discount_amount, tax_amount, total, created_at, cancel_reason, customer_id, customer_name, customer_phone, notes, shift_id, user_profiles!orders_created_by_fkey(display_name, first_name, last_name), order_items(id, product_name, products(name_ar), size_name, unit_price, quantity, line_total, status, void_reason, notes, order_item_modifiers(name)), order_payments(method_key, amount), order_refunds(amount, method_key, status, origin), partner_tab_orders(id, total_amount, is_settled, partner_tab_settlements(mode, method_key, settled_on, status))",
         { count: "exact" },
       )
       .eq("branch_id", branchId)
@@ -341,7 +341,7 @@ function OrdersPage() {
       const { data, error } = await supabase
         .from("orders")
         .select(
-          "id, order_number, order_type, table_number, status, subtotal, discount_amount, tax_amount, total, created_at, customer_name, customer_phone, user_profiles!orders_created_by_fkey(display_name, first_name, last_name), order_items(id, product_name, size_name, unit_price, quantity, line_total, status, void_reason, notes, order_item_modifiers(name)), order_payments(method_key, amount)",
+          "id, order_number, order_type, table_number, status, subtotal, discount_amount, tax_amount, total, created_at, customer_name, customer_phone, user_profiles!orders_created_by_fkey(display_name, first_name, last_name), order_items(id, product_name, products(name_ar), size_name, unit_price, quantity, line_total, status, void_reason, notes, order_item_modifiers(name)), order_payments(method_key, amount)",
         )
         .eq("id", search.orderId)
         .maybeSingle();
@@ -689,12 +689,10 @@ function OrdersPage() {
                 { value: "all", label: ar ? "كل الأنواع" : "All types" },
                 { value: "dine_in", label: ar ? "صالة" : "Dine-in" },
                 { value: "takeaway", label: ar ? "تيك أواي" : "Takeaway" },
-                { value: "delivery", label: ar ? "توصيل" : "Delivery" },
               ] },
               { key: "pay", label: ar ? "طريقة الدفع" : "Payment", value: payMethod, onChange: (v) => { setPayMethod(v); setPage(0); }, options: [
                 { value: "all", label: ar ? "كل طرق الدفع" : "All payments" },
                 { value: "cash", label: ar ? "كاش" : "Cash" },
-                { value: "visa", label: ar ? "فيزا" : "Visa" },
                 { value: "instapay", label: ar ? "إنستاباي" : "InstaPay" },
                 { value: "wallet", label: ar ? "محفظة" : "Wallet" },
                 { value: "partner_tab", label: ar ? "حساب الشريك" : "Partner tab" },
@@ -726,7 +724,7 @@ function OrdersPage() {
             <div>
               <h3 className="mb-2 text-xs font-semibold text-muted-foreground">{ar ? "الإيرادات حسب طريقة الدفع" : "Revenue by payment method"}</h3>
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-                {tenderKeys.map((key) => (
+                {tenderKeys.filter((key) => key !== "visa" || Number(kpi?.tenders.visa ?? 0) !== 0).map((key) => (
                   <KpiCard
                     key={key}
                     label={tenderLabels[key]}
@@ -877,7 +875,7 @@ function OrdersPage() {
                           {order.order_items
                             .map(
                               (item) =>
-                                `${item.quantity}× ${item.product_name}${item.size_name ? ` (${item.size_name})` : ""}`,
+                                `${item.quantity}× ${(ar && (item as { products?: { name_ar?: string | null } | null }).products?.name_ar) || item.product_name}${item.size_name ? ` (${item.size_name})` : ""}`,
                             )
                             .join(", ")}
                         </TableCell>
