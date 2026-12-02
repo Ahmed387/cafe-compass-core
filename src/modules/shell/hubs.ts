@@ -1,5 +1,6 @@
 import {
   Armchair,
+  ConciergeBell,
   BadgePercent,
   ClipboardCheck,
   Coins,
@@ -78,7 +79,15 @@ export const HUBS: Hub[] = [
         labelKey: "nav.pos",
         icon: ShoppingCart,
         permission: "pos.view",
-        children: [{ to: "/floor", labelKey: "nav.floor", icon: Armchair, permission: "pos.view" }],
+        children: [
+          { to: "/floor", labelKey: "nav.floor", icon: Armchair, permission: "pos.view" },
+          {
+            to: "/bar-orders",
+            labelKey: "nav.barOrders",
+            icon: ConciergeBell,
+            permission: "pos.view",
+          },
+        ],
       },
       {
         to: "/orders",

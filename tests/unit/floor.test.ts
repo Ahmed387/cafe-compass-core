@@ -5,6 +5,10 @@ import {
   appendRound,
   baseLabels,
   floorConfig,
+  tableStage,
+  pendingRounds,
+  markRoundServed,
+  type SessionLine,
   floorLabels,
   letterLabel,
   nextExtraLabel,
@@ -72,11 +76,69 @@ describe("floor tables", () => {
   });
 });
 
-describe("space look switch", () => {
-  it("is off unless the owner turns it on, and survives every naming mode", () => {
-    assert.equal(floorConfig(undefined).space, false);
-    assert.equal(floorConfig({ space: "yes" }).space, false);
-    assert.equal(floorConfig({ space: true, mode: "numbers", count: 4 }).space, true);
-    assert.equal(floorConfig({ space: true, mode: "custom", names: ["VIP"] }).space, true);
+describe("table stage for the hall", () => {
+  const line = (key: string, served?: boolean) =>
+    ({
+      key,
+      product_id: "p",
+      product_name: "Latte",
+      size_id: null,
+      size_name: null,
+      unit_price: 50,
+      is_taxable: false,
+      quantity: 1,
+      modifiers: [],
+      ...(served ? { served } : {}),
+    }) as SessionLine;
+  it("is ordering until a round is sent, preparing until the bar marks it delivered", () => {
+    assert.equal(tableStage({ rounds: 0, lines: [] }), "ordering");
+    const lines = [line("a-r1"), line("b-r1"), line("c-r2")];
+    assert.equal(tableStage({ rounds: 2, lines }), "preparing");
+    assert.deepEqual(
+      pendingRounds(lines).map((r) => [r.round, r.lines.length]),
+      [
+        [1, 2],
+        [2, 1],
+      ],
+    );
+    const one = markRoundServed(lines, 1);
+    assert.deepEqual(
+      pendingRounds(one).map((r) => r.round),
+      [2],
+    );
+    assert.equal(tableStage({ rounds: 2, lines: one }), "preparing");
+    assert.equal(tableStage({ rounds: 2, lines: markRoundServed(one, 2) }), "served");
   });
+});
+
+it("editing a table's bill keeps lines added meanwhile and their served marks", async () => {
+  const { applyLineEdits } = await import("../../src/lib/floor");
+  const line = (key: string, quantity: number, served = false) =>
+    ({
+      key,
+      product_id: key,
+      product_name: key,
+      size_id: null,
+      size_name: null,
+      unit_price: 10,
+      is_taxable: false,
+      quantity,
+      modifiers: [],
+      served,
+    }) as never;
+  const before = [line("a-r1", 2), line("b-r1", 1)];
+  const edited = [line("a-r1", 1)]; // a: 2 → 1, b removed
+  const fresh = [line("a-r1", 2, true), line("b-r1", 1), line("c-r2", 3)]; // bar served a; round 2 came in
+  const out = applyLineEdits(fresh, before, edited) as Array<{
+    key: string;
+    quantity: number;
+    served?: boolean;
+  }>;
+  assert.deepEqual(
+    out.map((l) => [l.key, l.quantity, Boolean(l.served)]),
+    [
+      ["a-r1", 1, true],
+      ["c-r2", 3, false],
+    ],
+  );
 });

@@ -307,8 +307,7 @@ export const getMenuOffers = createServerFn({ method: "GET" }).handler(async ():
 });
 
 /** Music and background photos the owner uploaded for the public menu (settings key "qr_menu_media"). */
-/** `space`: the owner's 3D space look (same switch as the floor, in settings "floor_tables"). */
-export type MenuMedia = { music: string | null; backgrounds: string[]; space?: boolean };
+export type MenuMedia = { music: string | null; backgrounds: string[] };
 
 export const getMenuMedia = createServerFn({ method: "GET" }).handler(async (): Promise<MenuMedia> => {
   try {
@@ -321,21 +320,12 @@ export const getMenuMedia = createServerFn({ method: "GET" }).handler(async (): 
       .limit(1)
       .maybeSingle();
     const value = (data?.value ?? {}) as { music?: string | null; backgrounds?: string[] };
-    const { data: floor } = await supabaseAdmin
-      .from("app_settings")
-      .select("value")
-      .eq("key", "floor_tables")
-      .is("branch_id", null)
-      .limit(1)
-      .maybeSingle();
-    const space = (floor?.value as { space?: unknown } | null)?.space === true;
     const paths = [value.music, ...(value.backgrounds ?? [])].filter((p): p is string => Boolean(p));
-    if (paths.length === 0) return { music: null, backgrounds: [], space };
+    if (paths.length === 0) return { music: null, backgrounds: [] };
     const signed = await signProductPhotos(paths);
     return {
       music: value.music ? (signed.get(value.music) ?? null) : null,
       backgrounds: (value.backgrounds ?? []).map((p) => signed.get(p)).filter((u): u is string => Boolean(u)),
-      space,
     };
   } catch (e) {
     console.error("[menu] media unavailable", e);

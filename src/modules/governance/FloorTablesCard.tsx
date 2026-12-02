@@ -6,7 +6,6 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { Switch } from "@/components/ui/switch";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
 import {
@@ -55,14 +54,8 @@ export function FloorTablesCard() {
             mode,
             names: d.names.length ? d.names : baseLabels(d),
             count: d.names.length || d.count,
-            space: d.space,
           }
-        : {
-            mode,
-            names: d.names,
-            count: d.mode === "custom" ? d.names.length || 20 : d.count,
-            space: d.space,
-          },
+        : { mode, names: d.names, count: d.mode === "custom" ? d.names.length || 20 : d.count },
     );
   const move = (i: number, dir: -1 | 1) =>
     setDraft((d) => {
@@ -104,7 +97,6 @@ export function FloorTablesCard() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["floor-settings"] });
-      queryClient.invalidateQueries({ queryKey: ["pos-settings"] });
       toast.success("اتحفظ. الصالة هتظهر بالترتيب الجديد.");
     },
     onError: (e) => toast.error(friendlyError(e)),
@@ -205,20 +197,6 @@ export function FloorTablesCard() {
             </div>
           </div>
         )}
-
-        <label className="flex items-center justify-between gap-3 rounded-md border p-3 text-sm">
-          <span>
-            🚀 شكل فضائي ثلاثي الأبعاد (3D)
-            <span className="block text-xs text-muted-foreground">
-              نجوم وكواكب، والترابيزات منصات طايرة، والزباين رواد فضاء أنمي. اقفله يرجع الشكل
-              العادي.
-            </span>
-          </span>
-          <Switch
-            checked={Boolean(draft.space)}
-            onCheckedChange={(on) => setDraft((d) => ({ ...d, space: on }))}
-          />
-        </label>
 
         <p className="text-xs text-muted-foreground">
           هتظهر كده: {preview.slice(0, 8).join("، ")}
