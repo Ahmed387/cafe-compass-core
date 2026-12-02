@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
+import { TypedConfirmDialog } from "@/components/shared/TypedConfirmDialog";
 import { supabase } from "@/integrations/supabase/client";
 import { friendlyError } from "@/lib/format";
 import { ROYAL_POINTS_KEY, royalConfig, type RoyalConfig } from "@/lib/royal-points";
@@ -14,8 +15,27 @@ import { ROYAL_POINTS_KEY, royalConfig, type RoyalConfig } from "@/lib/royal-poi
  * Royal points, kept simple: one switch and one number. Counting per item or per visit and a daily
  * cap sit under "متقدم" for owners who want them.
  */
-export function RoyalPointsCard() {
+export function RoyalPointsCard({ canReset = false, onChanged }: { canReset?: boolean; onChanged?: () => void } = {}) {
   const queryClient = useQueryClient();
+  const [resetOpen, setResetOpen] = useState(false);
+  const reset = useMutation({
+    mutationFn: async () => {
+      const { data, error } = await (
+        supabase.rpc as unknown as (
+          fn: string,
+          args: Record<string, unknown>,
+        ) => Promise<{ data: unknown; error: Error | null }>
+      )("reset_royal_points", { _customer_id: null });
+      if (error) throw error;
+      return Number(data ?? 0);
+    },
+    onSuccess: (n) => {
+      setResetOpen(false);
+      toast.success(`اتصفّرت النقاط الملكية (${n} عميل). العد بيبدأ من الأول.`);
+      onChanged?.();
+    },
+    onError: (e) => toast.error(friendlyError(e)),
+  });
   const row = useQuery({
     queryKey: ["royal-points-settings"],
     queryFn: async () => {
@@ -53,6 +73,7 @@ export function RoyalPointsCard() {
     onSuccess: (_d, next) => {
       queryClient.invalidateQueries({ queryKey: ["royal-points-settings"] });
       queryClient.invalidateQueries({ queryKey: ["pos-settings"] });
+      onChanged?.();
       toast.success(
         next.enabled ? "نقاط رويال شغالة." : "نقاط رويال متوقفة، ومش هتظهر في الكاشير.",
       );
@@ -130,12 +151,39 @@ export function RoyalPointsCard() {
               />
               <span className="text-xs text-muted-foreground">(0 = من غير حد)</span>
             </label>
+            {canReset && (
+              <div className="flex flex-wrap items-center gap-2 border-t pt-3">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="text-destructive"
+                  disabled={reset.isPending}
+                  onClick={() => setResetOpen(true)}
+                >
+                  صفّر النقاط لكل العملاء
+                </Button>
+                <span className="text-xs text-muted-foreground">
+                  نقاط كل العملاء بترجع صفر ويبدأوا العد من الأول. كل تصفير بيتسجل في حركات العميل
+                  وفي سجل المراجعة.
+                </span>
+                <TypedConfirmDialog
+                  open={resetOpen}
+                  onOpenChange={setResetOpen}
+                  title="تصفير النقاط الملكية لكل العملاء؟"
+                  description="نقاط كل العملاء هترجع صفر، واللي كان قرّب من مشروب مجاني هيبدأ من الأول. الكاش باك والمحافظ مش هيتأثروا."
+                  word="صفّر"
+                  confirmLabel="صفّر للكل"
+                  pending={reset.isPending}
+                  onConfirm={() => reset.mutate()}
+                />
+              </div>
+            )}
           </div>
         </details>
 
         <p className="text-xs text-muted-foreground">
-          مثال: لو كتبت 10، الزبون اللي اشترى 10 مشروبات بياخد الـ 11 مجاناً. الكاش باك شغال زي ما
-          هو.
+          مثال: لو كتبت 6، الزبون اللي اشترى 6 مشروبات بياخد السابع مجاناً. الكاش باك نظام تاني
+          مستقل وإعداداته فوق.
         </p>
         <Button onClick={() => save.mutate(draft)} disabled={save.isPending}>
           حفظ

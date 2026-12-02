@@ -23,6 +23,8 @@ import { formatDateTime, formatMoney, friendlyError } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
 import { nextTier, parseCashbackConfig, tierError, type CashbackConfig } from "@/lib/cashback-tiers";
 import { SectionTitle } from "@/components/shared/SectionTitle";
+import { RoyalPointsCard } from "@/modules/governance/RoyalPointsCard";
+import { ROYAL_POINTS_KEY, royalConfig } from "@/lib/royal-points";
 
 export const Route = createFileRoute("/_authenticated/loyalty")({
   head: () => ({
@@ -67,6 +69,15 @@ function CashbackPage() {
   const isSuperAdmin = Boolean(me?.isRoot || me?.roleNames.includes("Super Admin"));
   const canView = can("loyalty.view") || isSuperAdmin;
 
+  const royal = useQuery({
+    queryKey: ["royal-points-settings"],
+    enabled: canView,
+    queryFn: async () => {
+      const { data, error } = await supabase.from("app_settings").select("value").eq("key", ROYAL_POINTS_KEY).is("branch_id", null).maybeSingle();
+      if (error) throw error;
+      return royalConfig(data?.value);
+    },
+  });
   const [search, setSearch] = useState("");
   const [walletOnly, setWalletOnly] = useState(false);
   const [page, setPage] = useState(0);
@@ -145,13 +156,13 @@ function CashbackPage() {
   return (
     <div className="space-y-5">
       <PageHeader
-        title={ar ? "العملاء والكاش باك" : "Customers & cashback"}
-        description={ar ? "العميل بيجمع كاش باك في محفظته كل ما يوصل لمبلغ معين، ويستخدمه في فواتيره الجاية." : "Customers earn cashback into a wallet every time they reach a spend target, and use it on later bills."}
+        title={ar ? "العملاء: الكاش باك والنقاط الملكية" : "Customers: cashback & royal points"}
+        description={ar ? "نظامين مستقلين في مكان واحد: الكاش باك (فلوس في المحفظة لما المشتريات توصل لمبلغ) والنقاط الملكية (عدد مشروبات وبعدها مشروب ببلاش)." : "Customers earn cashback into a wallet every time they reach a spend target, and use it on later bills."}
         action={canView ? <Button onClick={() => setNewOpen(true)}><UserPlus className="me-1 size-4" />{ar ? "عميل جديد" : "New customer"}</Button> : undefined}
       />
 
       <KpiGrid cols={3}>
-        <KpiCard label={ar ? "القاعدة الحالية" : "Current rule"} icon={<Target className="size-4" />}
+        <KpiCard label={ar ? "الكاش باك" : "Cashback"} icon={<Target className="size-4" />}
           value={cfg ? (cfg.enabled ? (ar ? `شغّال · ${cfg.tiers.length} ${cfg.tiers.length === 1 ? "مستوى" : "مستويات"}` : `On · ${cfg.tiers.length} level${cfg.tiers.length === 1 ? "" : "s"}`) : ar ? "متوقف" : "Off") : "—"}
           tone={cfg?.enabled ? "good" : undefined}
           formula={ar ? "متوقف يعني محدش بياخد كاش باك دلوقتي. شغّال يعني كل ما مشتريات العميل توصل لمستوى، مكافأته بتنزل في محفظته لوحدها." : "Off means nobody earns cashback now. On means each level a customer reaches pays its reward into their wallet."} />
@@ -161,6 +172,9 @@ function CashbackPage() {
         <KpiCard label={ar ? "عدد العملاء" : "Customers"} icon={<Gift className="size-4" />} value={customers.data?.total ?? "—"} />
       </KpiGrid>
 
+      {isSuperAdmin && cfg && (
+        <h2 className="text-sm font-semibold text-muted-foreground">{ar ? "الكاش باك 💰" : "Cashback 💰"}</h2>
+      )}
       {isSuperAdmin && cfg && (
         <CashbackRuleCard
           config={cfg}
@@ -173,6 +187,12 @@ function CashbackPage() {
             qc.invalidateQueries({ queryKey: ["cashback-liability"] });
           }}
         />
+      )}
+      {(isSuperAdmin || can("settings.manage")) && (
+        <section className="space-y-2">
+          <h2 className="text-sm font-semibold text-muted-foreground">{ar ? "النقاط الملكية 👑" : "Royal points 👑"}</h2>
+          <RoyalPointsCard canReset={isSuperAdmin} onChanged={() => qc.invalidateQueries({ queryKey: ["cashback-customers"] })} />
+        </section>
       )}
       {/* Visit stamps were retired on 2026-10-20: cashback is the one loyalty rule. Their data stays. */}
 
@@ -196,6 +216,7 @@ function CashbackPage() {
                   <TableHead className="text-end">{ar ? "المحفظة" : "Wallet"}</TableHead>
                   <TableHead className="text-center">{ar ? "وصل لمستوى" : "Level reached"}</TableHead>
                   <TableHead className="min-w-40">{ar ? "للمكافأة الجاية" : "To next reward"}</TableHead>
+                  <TableHead className="text-center">{ar ? "النقاط الملكية" : "Royal points"}</TableHead>
                   <TableHead className="text-center">{ar ? "الزيارات" : "Visits"}</TableHead>
                   <TableHead className="text-end">{t("common.actions")}</TableHead>
                 </TableRow>
@@ -227,6 +248,13 @@ function CashbackPage() {
                             </p>
                           </div>
                         ) : <span className="text-xs text-muted-foreground">—</span>}
+                      </TableCell>
+                      <TableCell className="text-center tabular-nums">
+                        {royal.data?.enabled
+                          ? Number(row.points_balance ?? 0) >= royal.data.perReward
+                            ? <Badge>{ar ? "ليه مشروب ببلاش" : "Free drink ready"}</Badge>
+                            : ar ? `${Number(row.points_balance ?? 0)} من ${royal.data.perReward}` : `${Number(row.points_balance ?? 0)} of ${royal.data.perReward}`
+                          : <span className="text-xs text-muted-foreground">{Number(row.points_balance ?? 0) || "—"}</span>}
                       </TableCell>
                       <TableCell className="text-center tabular-nums">
                         {partnerTab === undefined ? row.visits : (

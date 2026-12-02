@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
@@ -11,7 +11,6 @@ import { SystemSimulationPanel } from "@/modules/governance/SystemSimulationPane
 import { PaymentMethodsCard } from "@/modules/governance/PaymentMethodsCard";
 import { FloorTablesCard } from "@/modules/governance/FloorTablesCard";
 import { QrMenuMediaCard } from "@/modules/governance/QrMenuMediaCard";
-import { RoyalPointsCard } from "@/modules/governance/RoyalPointsCard";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -166,7 +165,20 @@ function SettingsPage() {
       {me?.roleNames.includes("Super Admin") && <ReceiptFooterCard />}
       {!readOnly && <FloorTablesCard />}
       {!readOnly && <QrMenuMediaCard />}
-      {!readOnly && <RoyalPointsCard />}
+      {!readOnly && (
+        <Card className="mb-4">
+          <CardContent className="flex flex-wrap items-center justify-between gap-3 pt-6 text-sm">
+            <span>
+              {lang === "ar"
+                ? "إعدادات الكاش باك والنقاط الملكية بقت في صفحة واحدة مع العملاء."
+                : "Cashback and royal points settings now live together on the customers page."}
+            </span>
+            <Button asChild variant="outline" size="sm">
+              <Link to="/loyalty">{lang === "ar" ? "افتح الكاش باك والنقاط" : "Open cashback & points"}</Link>
+            </Button>
+          </CardContent>
+        </Card>
+      )}
       <h2 className="mb-2 mt-8 text-sm font-semibold text-muted-foreground">
         {lang === "ar" ? "٢. سياسات الورديات وساعات العمل" : "2. Shift policies & working hours"}
       </h2>
