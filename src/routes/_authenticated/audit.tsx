@@ -1,6 +1,8 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
+import { Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
+import { toast } from "sonner";
 
 import { EmptyState, NoPermission, PageHeader } from "@/components/layout/AppShell";
 import { Badge } from "@/components/ui/badge";
@@ -22,9 +24,10 @@ import {
 } from "@/components/ui/table";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
+import { TypedConfirmDialog } from "@/components/shared/TypedConfirmDialog";
 import { useAuth } from "@/lib/auth";
 import { auditLabels } from "@/lib/audit-labels";
-import { formatDateTime } from "@/lib/format";
+import { formatDateTime, friendlyError } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
 
 export const Route = createFileRoute("/_authenticated/audit")({
@@ -64,6 +67,34 @@ function AuditPage() {
   });
 
   const rows = useMemo(() => data ?? [], [data]);
+
+  const qc = useQueryClient();
+  const isSuper = useQuery({
+    queryKey: ["is-super-admin"],
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc("is_super_admin");
+      if (error) throw error;
+      return Boolean(data);
+    },
+  });
+  const [confirmClear, setConfirmClear] = useState(false);
+  const clearAll = useMutation({
+    mutationFn: async () => {
+      const { data, error } = await supabase.rpc("clear_audit_logs" as never);
+      if (error) throw error;
+      return Number(data ?? 0);
+    },
+    onSuccess: (n) => {
+      setConfirmClear(false);
+      toast.success(
+        lang === "ar"
+          ? `اتمسح سجل المراجعة كله (${n.toLocaleString("ar-EG")} سطر)`
+          : `Audit log cleared (${n} rows)`,
+      );
+      qc.invalidateQueries({ queryKey: ["audit-logs"] });
+    },
+    onError: (e) => toast.error(friendlyError(e)),
+  });
 
   const labels = auditLabels(t, lang === "ar" ? "ar" : "en");
   const actionLabel = labels.action;
@@ -108,6 +139,34 @@ function AuditPage() {
   return (
     <div className="animate-fade-in">
       <PageHeader title={t("audit.title")} description={t("audit.subtitle")} />
+
+      {isSuper.data === true && rows.length > 0 && (
+        <div className="mb-4 flex justify-end">
+          <Button
+            variant="outline"
+            className="text-destructive"
+            disabled={clearAll.isPending}
+            onClick={() => setConfirmClear(true)}
+          >
+            <Trash2 className="size-4" />
+            {lang === "ar" ? "مسح سجل المراجعة كله" : "Clear the whole audit log"}
+          </Button>
+        </div>
+      )}
+      <TypedConfirmDialog
+        open={confirmClear}
+        onOpenChange={setConfirmClear}
+        title={lang === "ar" ? "مسح سجل المراجعة كله؟" : "Clear the whole audit log?"}
+        description={
+          lang === "ar"
+            ? "كل الأسطر اللي في السجل هتتمسح نهائيًا، ومش هتقدر ترجعها. أي حاجة تتعمل بعد كده هتتسجل من جديد."
+            : "Every row in the log is deleted for good. Anything done afterwards is logged again."
+        }
+        word={lang === "ar" ? "مسح" : "clear"}
+        confirmLabel={lang === "ar" ? "امسح السجل" : "Clear log"}
+        pending={clearAll.isPending}
+        onConfirm={() => clearAll.mutate()}
+      />
 
       {rows.length === 0 ? (
         <EmptyState message={t("audit.empty")} />
