@@ -1,3 +1,4 @@
+import { useReasonPrompt } from "@/components/ReasonPrompt";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -77,6 +78,16 @@ export function StaffAdvancesTab({ staff, canPayroll }: { staff: Person[]; canPa
     mutationFn: async () => {
       const amount = Number(form.amount);
       if (!form.user_id || !(amount > 0)) throw new Error(t("fin.invalidAmount"));
+      const covers = await (supabase.rpc.bind(supabase) as unknown as (fn: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: Error | null }>)(
+        "cash_box_covers", { _amount: amount });
+      if (covers.data === false) {
+        const ok = window.confirm(
+          lang === "ar"
+            ? "الفلوس اللي في الخزنة أقل من السلفة دي، فالخزنة هتبقى بالسالب. تكمل؟"
+            : "The cash box holds less than this advance, so it will go negative. Continue?",
+        );
+        if (!ok) throw new Error("cancelled");
+      }
       const { error } = await supabase.rpc("create_advance", {
         _user_id: form.user_id, _amount: amount, _advance_date: form.advance_date,
         _deduct_month: `${form.deduct_month}-01`,
@@ -90,7 +101,7 @@ export function StaffAdvancesTab({ staff, canPayroll }: { staff: Person[]; canPa
       setForm({ user_id: "", amount: "", advance_date: businessToday(), deduct_month: businessMonth(), reason: "" });
       refresh();
     },
-    onError: (e) => toast.error(friendlyError(e, lang)),
+    onError: (e) => { if ((e as Error).message !== "cancelled") toast.error(friendlyError(e, lang)); },
   });
 
   const save = useMutation({
@@ -106,10 +117,11 @@ export function StaffAdvancesTab({ staff, canPayroll }: { staff: Person[]; canPa
     onError: (e) => toast.error(friendlyError(e, lang)),
   });
 
+  const { ask, dialog } = useReasonPrompt();
   const cancel = useMutation({
     mutationFn: async (id: string) => {
-      const reason = window.prompt(t("att.cancelReason"));
-      if (!reason) throw new Error("cancelled");
+      const reason = await ask({ title: t("att.cancelReason"), minLength: 3, destructive: true, confirmLabel: lang === "ar" ? "إلغاء السلفة" : "Cancel advance", description: lang === "ar" ? "لو السلفة اتصرفت كاش، فلوسها هترجع الخزنة." : "If it was paid in cash, the money goes back to the cash box." });
+      if (reason === null) throw new Error("cancelled");
       const { error } = await supabase.rpc("cancel_advance", { _advance_id: id, _reason: reason });
       if (error) throw error;
     },
@@ -123,6 +135,7 @@ export function StaffAdvancesTab({ staff, canPayroll }: { staff: Person[]; canPa
 
   return (
     <div className="space-y-3">
+      {dialog}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
           {ar ? "السلفة بتتخصم من مرتب الشهر اللي تختاره، ولو المرتب مكفاش الباقي بيترحّل للشهر اللي بعده." : "An advance is deducted from the payroll month you choose; anything the salary can't cover rolls to the next month."}

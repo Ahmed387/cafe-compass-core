@@ -1,3 +1,4 @@
+import { useReasonPrompt } from "@/components/ReasonPrompt";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -63,15 +64,16 @@ export function PartnerAdvancesPanel({ partnerId }: { partnerId: string }) {
     onError: (e) => toast.error(friendlyError(e, lang)),
   });
 
+  const { ask, dialog } = useReasonPrompt();
   const cancel = useMutation({
     mutationFn: async (id: string) => {
-      const why = window.prompt(ar ? "سبب إلغاء السلفة:" : "Reason for cancelling:");
-      if (!why || why.trim().length < 3) throw new Error(ar ? "لازم سبب" : "A reason is required");
+      const why = await ask({ title: ar ? "إلغاء سلفة الشريك" : "Cancel this advance", minLength: 3, destructive: true, confirmLabel: ar ? "إلغاء السلفة" : "Cancel advance", description: ar ? "الفلوس هترجع الخزنة." : "The money goes back to the cash box." });
+      if (why === null) throw new Error("cancelled");
       const { error } = await supabase.rpc("cancel_partner_advance", { _advance_id: id, _reason: why.trim() });
       if (error) throw error;
     },
     onSuccess: () => { toast.success(ar ? "اتلغت السلفة ورجعت الفلوس للخزنة" : "Advance cancelled"); refresh(); },
-    onError: (e) => toast.error(friendlyError(e, lang)),
+    onError: (e) => { if ((e as Error).message !== "cancelled") toast.error(friendlyError(e, lang)); },
   });
 
   const rows = (list.data ?? []).filter((a) => a.status === "active");
@@ -79,6 +81,7 @@ export function PartnerAdvancesPanel({ partnerId }: { partnerId: string }) {
 
   return (
     <div className="grid gap-3 rounded-lg border border-border bg-card p-3">
+      {dialog}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-1.5">
           <SectionTitle as="p" className="text-sm">{ar ? "سلف الشريك" : "Partner advances"}</SectionTitle>
