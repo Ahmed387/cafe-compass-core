@@ -48,6 +48,7 @@ export type OrderDetails = {
   order_items: Array<{
     id: string;
     product_name: string;
+    products?: { name_ar?: string | null } | null;
     size_name: string | null;
     unit_price: number | string;
     quantity: number;
@@ -188,7 +189,7 @@ export function OrderDetailsDialog({
       cashier: cashierName || null,
       notes: order.notes ?? null,
       lines: order.order_items.map((item) => ({
-        product_name: item.product_name,
+        product_name: (lang === "ar" && item.products?.name_ar) || item.product_name,
         size_name: item.size_name,
         unit_price: item.unit_price,
         quantity: item.quantity,
@@ -290,7 +291,7 @@ export function OrderDetailsDialog({
                   <div key={item.id} className="grid grid-cols-[1fr_auto_auto] items-start gap-3 p-3">
                     <div className={item.status === "voided" ? "opacity-60 line-through" : ""}>
                       <p className="font-medium">
-                        {item.quantity}× {item.product_name}
+                        {item.quantity}× {(lang === "ar" && item.products?.name_ar) || item.product_name}
                         {item.size_name ? ` (${item.size_name})` : ""}
                       </p>
                       {item.order_item_modifiers.length > 0 && (

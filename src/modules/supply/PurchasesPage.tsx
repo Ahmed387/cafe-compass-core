@@ -261,11 +261,22 @@ export function PurchasesPage({ openNew = false, onOpened }: { openNew?: boolean
       const { error } = await supabase.rpc("save_supplier", { _id: id, _is_active: active });
       if (error) throw error;
     },
-    onSuccess: async () => {
+    onSuccess: async (_d, v) => {
       await queryClient.invalidateQueries({ queryKey: ["suppliers"] });
+      toast.success(
+        v.active
+          ? lang === "ar" ? "المورد اتفعّل تاني" : "Supplier enabled"
+          : lang === "ar" ? "المورد اتوقف، مش هيظهر في فواتير الشراء الجديدة" : "Supplier disabled; hidden from new invoices",
+      );
     },
     onError: (error) => toast.error(friendlyError(error, lang)),
   });
+
+  // Same name as another supplier (ignoring spaces and case) → warn before saving a duplicate.
+  const normName = (v: string) => v.trim().replace(/\s+/g, " ").toLowerCase();
+  const duplicateSupplier = (suppliers.data ?? []).find(
+    (x) => x.id !== supplierForm.id && supplierForm.name.trim().length >= 2 && normName(x.name) === normName(supplierForm.name),
+  );
 
   // Invoice line -> stock-unit quantity and cost per stock unit.
   const stockLine = (l: Line) => {
@@ -848,6 +859,13 @@ export function PurchasesPage({ openNew = false, onOpened }: { openNew?: boolean
                 value={supplierForm.name}
                 onChange={(e) => setSupplierForm({ ...supplierForm, name: e.target.value })}
               />
+              {duplicateSupplier && (
+                <p className="mt-1 text-xs text-amber-600">
+                  {lang === "ar"
+                    ? `فيه مورد بنفس الاسم ده قبل كده${duplicateSupplier.is_active ? "" : " (متوقف)"}. لو هو نفسه، افتحه وعدّله بدل ما تعمل واحد جديد.`
+                    : `A supplier with this name already exists${duplicateSupplier.is_active ? "" : " (disabled)"}. Edit it instead of adding a new one.`}
+                </p>
+              )}
             </div>
             <div>
               <Label>{t("purch.contact")}</Label>

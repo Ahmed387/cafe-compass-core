@@ -38,6 +38,19 @@ export function StocktakePage() {
   const [q, setQ] = useState("");
   const [settleOpen, setSettleOpen] = useState(false);
 
+  // While the place runs as one stock (the default), sales take from the total, so the count
+  // is for the whole place (warehouse + bar together) and the bar/warehouse choice is hidden.
+  const singleStock = useQuery({
+    queryKey: ["stock-single-location", currentBranchId],
+    enabled: !!currentBranchId,
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc("stock_single_location" as never, { _branch_id: currentBranchId! } as never);
+      if (error) throw error;
+      return data !== false;
+    },
+  });
+  const single = singleStock.data === true;
+
   const preview = useQuery({
     queryKey: ["stocktake-preview", currentBranchId, scope],
     enabled: !!currentBranchId,
@@ -125,7 +138,13 @@ export function StocktakePage() {
         description="المتوقع = رصيد آخر جرد + التحويلات الواردة − الصادرة − استهلاك الكاشير + المشتريات. يُسمح بهدر 5% من الاستهلاك، وجزاءات الهدر المسجلة على الموظفين تُخصم من العجز."
       />
 
-      <div className="flex flex-wrap items-center gap-2">
+      {single && (
+        <p className="rounded-lg border bg-muted/40 p-3 text-sm">
+          الجرد هنا على المكان كله (المخزن + البار مع بعض)، لأن البيع بيخصم من المخزون كله. عِدّ
+          الصنف في كل مكان واكتب المجموع.
+        </p>
+      )}
+      <div className={single ? "hidden" : "flex flex-wrap items-center gap-2"}>
         {SCOPES.map((s) => (
           <Button
             key={s.key}
@@ -181,7 +200,7 @@ export function StocktakePage() {
               return (
                 <TableRow key={key(r.item_id, r.location)} className={red ? "bg-destructive/10" : ""}>
                   <TableCell className="font-medium">{r.name}</TableCell>
-                  <TableCell>{LOC[r.location]}</TableCell>
+                  <TableCell>{single ? "المكان كله" : LOC[r.location]}</TableCell>
                   <TableCell>{fmt(n(r.start_qty))}</TableCell>
                   <TableCell>{fmt(n(r.transfers_in) - n(r.transfers_out))}</TableCell>
                   <TableCell>{fmt(n(r.consumption))}</TableCell>
