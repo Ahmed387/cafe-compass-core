@@ -1,11 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useEffect } from "react";
-import { Boxes, Handshake, Receipt, ShoppingCart, Users, Wallet } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Boxes, ChevronDown, Handshake, Receipt, ShoppingCart, Users, Wallet } from "lucide-react";
 
 import { PageHeader } from "@/components/layout/AppShell";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Skeleton } from "@/components/ui/skeleton";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
@@ -18,6 +19,8 @@ import { OwnerStatementPanel } from "@/modules/governance/OwnerStatementPanel";
 import { LivePositionPanel } from "@/modules/finance/LivePositionPanel";
 import { BarLowStockAlert, useBarLowStock } from "@/modules/supply/bar-low-stock";
 import { PendingShortagesAlert } from "@/modules/operations/PendingShortagesAlert";
+import { HomeSummary } from "@/modules/finance/HomeSummary";
+import { GlobalSearch } from "@/modules/shell/GlobalSearch";
 
 export const Route = createFileRoute("/_authenticated/dashboard")({
   head: () => ({
@@ -94,6 +97,8 @@ function DashboardPage() {
   const money = (v: number) => formatMoney(v, currency, lang);
   const allowedMoney = can("reports.profit") || can("expenses.view");
   const mtd = monthToDate();
+  const showSummary = allowedMoney || can("partners.view_profit") || can("inventory.view") || can("reports.sales");
+  const [moreOpen, setMoreOpen] = useState(false);
 
   const ops = useQuery({
     queryKey: ["dashboard-ops", currentBranchId, mtd.start],
@@ -153,10 +158,21 @@ function DashboardPage() {
         }
       />
 
+      <GlobalSearch />
+
+      {showSummary && <HomeSummary />}
+
       {me?.roleNames.includes("Super Admin") && <PendingShortagesAlert lang={lang} currency={currency} />}
 
       {can("inventory.view") && <BarLowStockAlert items={barLow.items} showLink />}
 
+
+      <Collapsible open={moreOpen} onOpenChange={setMoreOpen} className="space-y-6">
+        <CollapsibleTrigger className="flex w-full items-center justify-between rounded-xl border border-border bg-background/60 px-4 py-3 text-sm font-medium hover:bg-muted">
+          <span>{ar ? "تفاصيل أكتر: الدرج والخزنة، آخر 7 أيام، سجل العمليات، كشف الشريك" : "More: drawer & treasury, last 7 days, activity log, partner statement"}</span>
+          <ChevronDown className={`size-4 transition-transform ${moreOpen ? "rotate-180" : ""}`} />
+        </CollapsibleTrigger>
+        <CollapsibleContent className="space-y-6">
       {allowedMoney && <LivePositionPanel />}
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
@@ -251,6 +267,8 @@ function DashboardPage() {
       </div>
 
       <OwnerStatementPanel />
+        </CollapsibleContent>
+      </Collapsible>
     </div>
   );
 }

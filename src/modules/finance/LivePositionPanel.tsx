@@ -46,6 +46,8 @@ type Live = {
     salaries_full_month: number;
     other_losses: number;
     net_profit: number;
+    /** Net after this month's owed-but-unpaid salaries (what the card's formula promises). */
+    net_profit_after_estimated_salaries?: number;
   };
 };
 
@@ -244,9 +246,9 @@ export function LivePositionPanel() {
             />
             <KpiCard
               size="master"
-              tone={d.month.net_profit < 0 ? "bad" : "good"}
+              tone={(d.month.net_profit_after_estimated_salaries ?? d.month.net_profit) < 0 ? "bad" : "good"}
               label={ar ? "صافي الربح لحد دلوقتي" : "Net profit so far"}
-              value={money(d.month.net_profit)}
+              value={money(d.month.net_profit_after_estimated_salaries ?? d.month.net_profit)}
               formula={
                 ar
                   ? "المبيعات − الخامات والهالك − المصروفات − المرتبات (المصروفة + المستحقة لحد النهارده) − عجز الدرج."
