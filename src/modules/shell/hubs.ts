@@ -1,4 +1,5 @@
 import {
+  Armchair,
   BadgePercent,
   ClipboardCheck,
   Coins,
@@ -72,13 +73,21 @@ export const HUBS: Hub[] = [
     labelKey: "hub.operations",
     icon: ShoppingCart,
     tabs: [
-      { to: "/pos", labelKey: "nav.pos", icon: ShoppingCart, permission: "pos.view" },
+      {
+        to: "/pos",
+        labelKey: "nav.pos",
+        icon: ShoppingCart,
+        permission: "pos.view",
+        children: [{ to: "/floor", labelKey: "nav.floor", icon: Armchair, permission: "pos.view" }],
+      },
       {
         to: "/orders",
         labelKey: "nav.orders",
         icon: Receipt,
         permission: "pos.view",
-        children: [{ to: "/refunds", labelKey: "nav.refunds", icon: Undo2, permission: "pos.view" }],
+        children: [
+          { to: "/refunds", labelKey: "nav.refunds", icon: Undo2, permission: "pos.view" },
+        ],
       },
     ],
     extraPrefixes: ["/shifts"],
@@ -95,10 +104,20 @@ export const HUBS: Hub[] = [
         icon: Boxes,
         permission: "inventory.view",
         children: [
-          { to: "/warehouse", labelKey: "nav.warehouse", icon: Warehouse, permission: "inventory.view" },
+          {
+            to: "/warehouse",
+            labelKey: "nav.warehouse",
+            icon: Warehouse,
+            permission: "inventory.view",
+          },
         ],
       },
-      { to: "/stocktake", labelKey: "nav.stocktake", icon: ClipboardCheck, permission: "inventory.view" },
+      {
+        to: "/stocktake",
+        labelKey: "nav.stocktake",
+        icon: ClipboardCheck,
+        permission: "inventory.view",
+      },
       { to: "/purchases", labelKey: "nav.purchases", icon: Truck, permission: "purchases.view" },
     ],
   },
@@ -114,7 +133,12 @@ export const HUBS: Hub[] = [
         icon: Coffee,
         permission: "products.view",
         children: [
-          { to: "/recipes", labelKey: "nav.recipes", icon: FlaskConical, permission: "inventory.view" },
+          {
+            to: "/recipes",
+            labelKey: "nav.recipes",
+            icon: FlaskConical,
+            permission: "inventory.view",
+          },
           { to: "/addons", labelKey: "nav.addons", icon: ListPlus, permission: "products.view" },
         ],
       },
@@ -170,7 +194,9 @@ export const HUBS: Hub[] = [
         permission: "payroll.view",
         anyPermission: ["users.view"],
         partnerVisible: true,
-        children: [{ to: "/roles", labelKey: "nav.roles", icon: KeyRound, permission: "users.manage_roles" }],
+        children: [
+          { to: "/roles", labelKey: "nav.roles", icon: KeyRound, permission: "users.manage_roles" },
+        ],
       },
     ],
     extraPrefixes: ["/staff", "/users"],

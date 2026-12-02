@@ -9,6 +9,7 @@ import { DangerZonePanel } from "@/modules/governance/DangerZonePanel";
 import { TestShiftResetPanel } from "@/modules/governance/TestShiftResetPanel";
 import { SystemSimulationPanel } from "@/modules/governance/SystemSimulationPanel";
 import { PaymentMethodsCard } from "@/modules/governance/PaymentMethodsCard";
+import { FloorTablesCard } from "@/modules/governance/FloorTablesCard";
 import { QrMenuMediaCard } from "@/modules/governance/QrMenuMediaCard";
 
 import { Button } from "@/components/ui/button";
@@ -158,6 +159,7 @@ function SettingsPage() {
       </Card>
 
       {me?.roleNames.includes("Super Admin") && <ReceiptFooterCard />}
+      {!readOnly && <FloorTablesCard />}
       {!readOnly && <QrMenuMediaCard />}
       <h2 className="mb-2 mt-8 text-sm font-semibold text-muted-foreground">{lang === "ar" ? "٢. سياسات الورديات وساعات العمل" : "2. Shift policies & working hours"}</h2>
       <ScheduleCard readOnly={readOnly} />

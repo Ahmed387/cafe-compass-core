@@ -42,7 +42,7 @@ function DashboardPage() {
       !me.roleNames.some((r) => ["Super Admin", "Manager", "Partner"].includes(r)),
   );
   useEffect(() => {
-    if (cashierOnly) navigateTo({ to: "/pos", search: { mode: undefined }, replace: true });
+    if (cashierOnly) navigateTo({ to: "/pos", search: {}, replace: true });
   }, [cashierOnly, navigateTo]);
   const barLow = useBarLowStock(currentBranchId);
   const labels = auditLabels(t, lang === "ar" ? "ar" : "en");

@@ -1215,6 +1215,7 @@ export const dict: Dict = {
   "nav.collapse": { en: "Collapse menu", ar: "تصغير القائمة" },
   "nav.expand": { en: "Expand menu", ar: "توسيع القائمة" },
   "nav.pos": { en: "Cashier", ar: "الكاشير" },
+  "nav.floor": { en: "Floor", ar: "الصالة" },
   "nav.orders": { en: "Orders & Shifts", ar: "الطلبات والورديات" },
   "pos.title": { en: "Cashier", ar: "الكاشير" },
   "pos.subtitle": {

@@ -5,7 +5,25 @@ import { InfoTip } from "@/components/shared/InfoTip";
 import { ShiftPaymentBreakdown } from "@/modules/operations/ShiftLedgerKpis";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { Banknote, Calculator, CircleAlert, Coins, Minus, PackageOpen, Plus, Printer, ReceiptText, Search, ShieldCheck, ShoppingCart, TicketPercent, UserPlus, Users, Wallet, X } from "lucide-react";
+import {
+  Banknote,
+  Calculator,
+  CircleAlert,
+  Coins,
+  Minus,
+  PackageOpen,
+  Plus,
+  Printer,
+  ReceiptText,
+  Search,
+  ShieldCheck,
+  ShoppingCart,
+  TicketPercent,
+  UserPlus,
+  Users,
+  Wallet,
+  X,
+} from "lucide-react";
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -54,15 +72,26 @@ import { useAuth } from "@/lib/auth";
 import { formatMoney, friendlyError } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
 import { invoiceSequence, printBaristaTicket, printReceipt } from "@/lib/receipt";
+import { appendRound, type SessionLine, type TableSession } from "@/lib/floor";
 import { printShiftCloseReport } from "@/lib/shift-close-print";
 import { useProductImageUrls } from "@/lib/product-images";
 import { softOpeningImage, type ServeType } from "@/lib/soft-opening-catalog";
 import { CustomerSuggestionList } from "@/modules/operations/CustomerSuggestionList";
 import { customerLookupTerm, usePosCustomerLookup } from "@/modules/operations/pos-customer-lookup";
-import { addTender, singleTender, summarizePayments, toServerPayments, type TenderRow } from "@/modules/operations/payment-split";
+import {
+  addTender,
+  singleTender,
+  summarizePayments,
+  toServerPayments,
+  type TenderRow,
+} from "@/modules/operations/payment-split";
 import { toggleExtraOnOneUnit } from "@/modules/operations/cart-extras";
 import { SoldOutToggle } from "@/modules/operations/SoldOutToggle";
-import { BarLowStockAlert, LowStockCardBadge, useBarLowStock } from "@/modules/supply/bar-low-stock";
+import {
+  BarLowStockAlert,
+  LowStockCardBadge,
+  useBarLowStock,
+} from "@/modules/supply/bar-low-stock";
 import { BarReceiveDialog } from "@/modules/supply/BarReceiveDialog";
 import { splitRefundStats } from "@/core/finance/cancellations";
 import {
@@ -92,8 +121,20 @@ export const Route = createFileRoute("/_authenticated/pos")({
       { name: "twitter:card", content: "summary" },
     ],
   }),
+  // From the floor view: ?table=7 takes a round for table 7, &checkout=1 bills it.
+  validateSearch: (search: Record<string, unknown>): { table?: string; checkout?: number } => ({
+    ...(typeof search["table"] === "string" || typeof search["table"] === "number"
+      ? { table: String(search["table"]).slice(0, 20) }
+      : {}),
+    ...(search["checkout"] ? { checkout: 1 } : {}),
+  }),
   component: PosPage,
 });
+
+// The table is new; the generated database types catch up on the next type generation.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const sessionsTable = (): any =>
+  (supabase as unknown as { from: (t: string) => unknown }).from("table_sessions");
 
 type CartModifier = { option_id: string; name: string; price_delta: number };
 type CartLine = {
@@ -198,6 +239,9 @@ function PosPage() {
   // Dine-in only and required there; hidden for takeaway and delivery.
   const [tableNumber, setTableNumber] = useState("");
   const tableMissing = orderType === "dine_in" && !tableNumber.trim();
+  const floor = Route.useSearch();
+  // The open table this screen is serving (a round, or its bill).
+  const [floorSession, setFloorSession] = useState<TableSession | null>(null);
   const [discount, setDiscount] = useState("");
   const [discountReason, setDiscountReason] = useState("");
   // The server refuses a manual discount without a reason; say so before the payment dialog opens.
@@ -252,9 +296,12 @@ function PosPage() {
     const name = customName.trim();
     const price = Math.round(Number(customPrice) * 100) / 100;
     const qty = Math.floor(Number(customQty));
-    if (!name || name.length > 80) return void toast.error(lang === "ar" ? "اكتب اسم الصنف" : "Enter the item name");
-    if (!(price > 0) || price > 100000) return void toast.error(lang === "ar" ? "السعر غير صحيح" : "Invalid price");
-    if (!(qty >= 1) || qty > 999) return void toast.error(lang === "ar" ? "الكمية غير صحيحة" : "Invalid quantity");
+    if (!name || name.length > 80)
+      return void toast.error(lang === "ar" ? "اكتب اسم الصنف" : "Enter the item name");
+    if (!(price > 0) || price > 100000)
+      return void toast.error(lang === "ar" ? "السعر غير صحيح" : "Invalid price");
+    if (!(qty >= 1) || qty > 999)
+      return void toast.error(lang === "ar" ? "الكمية غير صحيحة" : "Invalid quantity");
     setCart((prev) => [
       ...prev,
       {
@@ -315,7 +362,7 @@ function PosPage() {
         .maybeSingle();
       if (staffErr) return null;
       const s = (staffed as { shifts?: unknown } | null)?.shifts;
-      return (Array.isArray(s) ? s[0] : s) as typeof data ?? null;
+      return ((Array.isArray(s) ? s[0] : s) as typeof data) ?? null;
     },
   });
 
@@ -326,7 +373,9 @@ function PosPage() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("shifts")
-        .select("id, opening_cash, opened_at, user_id, user_profiles!shifts_user_id_fkey(display_name, first_name)")
+        .select(
+          "id, opening_cash, opened_at, user_id, user_profiles!shifts_user_id_fkey(display_name, first_name)",
+        )
         .eq("branch_id", currentBranchId!)
         .eq("status", "open")
         .order("opened_at", { ascending: true })
@@ -336,8 +385,6 @@ function PosPage() {
       return data;
     },
   });
-
-
 
   // Live drawer preview so the cashier can count cash before closing.
   const cashPreview = useQuery({
@@ -370,7 +417,8 @@ function PosPage() {
   const lastFloat = useLastRetainedFloat(currentBranchId);
   // Pre-fill the opening float with what the previous shift left in the drawer.
   useEffect(() => {
-    if (!shift.data && lastFloat.data != null && openingCash === "") setOpeningCash(String(lastFloat.data));
+    if (!shift.data && lastFloat.data != null && openingCash === "")
+      setOpeningCash(String(lastFloat.data));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lastFloat.data, shift.data]);
 
@@ -437,7 +485,9 @@ function PosPage() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("modifier_groups")
-        .select("id, name, name_ar, is_active, modifier_options(id, name, name_ar, price_delta, is_active)")
+        .select(
+          "id, name, name_ar, is_active, modifier_options(id, name, name_ar, price_delta, is_active)",
+        )
         .eq("is_active", true);
       if (error) throw error;
       return data ?? [];
@@ -446,7 +496,12 @@ function PosPage() {
   const extrasLine = cart.find((l) => l.key === extrasLineKey) ?? null;
   function toggleLineExtra(mod: CartModifier) {
     if (!extrasLineKey) return;
-    const result = toggleExtraOnOneUnit(cart, extrasLineKey, mod, `${extrasLineKey.split("-x")[0]}-x${Date.now()}`);
+    const result = toggleExtraOnOneUnit(
+      cart,
+      extrasLineKey,
+      mod,
+      `${extrasLineKey.split("-x")[0]}-x${Date.now()}`,
+    );
     setCart(result.cart);
     setExtrasLineKey(result.key);
   }
@@ -720,14 +775,33 @@ function PosPage() {
       if (line.offer_double) doubleValue += lineTotal;
     }
     const rawManual = Math.max(Number(discount) || 0, 0);
-    const manualDiscount = Math.round(Math.min(discountMode === "percent" ? (subtotal * Math.min(rawManual, 100)) / 100 : rawManual, subtotal) * 100) / 100;
+    const manualDiscount =
+      Math.round(
+        Math.min(
+          discountMode === "percent" ? (subtotal * Math.min(rawManual, 100)) / 100 : rawManual,
+          subtotal,
+        ) * 100,
+      ) / 100;
     const discountValue = Math.min(Math.max(manualDiscount, 0), subtotal);
     // Visit reward: one unit of the chosen line is free (add-ons stay paid).
-    const rewardLine = rewardLineKey ? cart.find((l) => l.key === rewardLineKey && !l.custom && !l.bundle_key) : undefined;
-    const rewardValue = rewardLine ? Math.min(Number(rewardLine.unit_price), Math.max(subtotal - discountValue, 0)) : 0;
+    const rewardLine = rewardLineKey
+      ? cart.find((l) => l.key === rewardLineKey && !l.custom && !l.bundle_key)
+      : undefined;
+    const rewardValue = rewardLine
+      ? Math.min(Number(rewardLine.unit_price), Math.max(subtotal - discountValue, 0))
+      : 0;
     const tax = 0;
     const total = Math.round((subtotal - discountValue - rewardValue) * 100) / 100;
-    return { subtotal, discountValue, manualDiscount, rewardValue, offersDiscount, doubleValue, tax, total };
+    return {
+      subtotal,
+      discountValue,
+      manualDiscount,
+      rewardValue,
+      offersDiscount,
+      doubleValue,
+      tax,
+      total,
+    };
   }, [cart, discount, discountMode, rewardLineKey]);
 
   const cashLine = payRows.find((row) => row.methodKey === "cash") ?? null;
@@ -744,12 +818,110 @@ function PosPage() {
     if (!payOpen) cashReceivedTyped.current = false;
   }, [payOpen]);
 
+  useEffect(() => {
+    if (!floor.table || !currentBranchId) {
+      setFloorSession(null);
+      return;
+    }
+    let live = true;
+    setOrderType("dine_in");
+    setTableNumber(floor.table);
+    void sessionsTable()
+      .select("id, table_label, status, guests, lines, rounds, opened_at, closed_at, order_id")
+      .eq("branch_id", currentBranchId)
+      .eq("table_label", floor.table)
+      .eq("status", "open")
+      .maybeSingle()
+      .then(({ data }: { data: unknown }) => {
+        if (!live) return;
+        const session = (data as unknown as TableSession | null) ?? null;
+        setFloorSession(session);
+        if (session && floor.checkout) setCart((session.lines ?? []) as CartLine[]);
+      });
+    return () => {
+      live = false;
+    };
+  }, [floor.table, floor.checkout, currentBranchId]);
+
+  // A round for a table: kept on the table and printed for the bar without prices; paid at the bill.
+  const sendToKitchen = useMutation({
+    mutationFn: async () => {
+      if (!floor.table || !currentBranchId) throw new Error(t("pos.tableRequired"));
+      const round = cart as SessionLine[];
+      const { data: current, error: readError } = await sessionsTable()
+        .select("id, lines, rounds")
+        .eq("branch_id", currentBranchId)
+        .eq("table_label", floor.table)
+        .eq("status", "open")
+        .maybeSingle();
+      if (readError) throw readError;
+      const row = current as unknown as { id: string; lines: SessionLine[]; rounds: number } | null;
+      if (row) {
+        const { error } = await sessionsTable()
+          .update({
+            lines: appendRound(row.lines ?? [], round, row.rounds + 1),
+            rounds: row.rounds + 1,
+          } as never)
+          .eq("id", row.id);
+        if (error) throw error;
+        return row.rounds + 1;
+      }
+      const { error } = await sessionsTable().insert({
+        branch_id: currentBranchId,
+        company_id: me?.profile.company_id,
+        table_label: floor.table,
+        lines: appendRound([], round, 1),
+        rounds: 1,
+      } as never);
+      if (error) throw error;
+      return 1;
+    },
+    onSuccess: (roundNo) => {
+      printBaristaTicket({
+        companyName: me?.company?.name ?? t("app.name"),
+        branchName:
+          (me?.branches.find((b) => b.id === currentBranchId) ?? me?.branches[0])?.name ?? null,
+        orderNumber: `${lang === "ar" ? "ترابيزة" : "Table"} ${floor.table} · ${lang === "ar" ? "طلب" : "round"} ${roundNo}`,
+        createdAt: new Date().toISOString(),
+        orderType: t("pos.dineIn"),
+        tableNumber: floor.table ?? null,
+        customerName: null,
+        notes: orderNote.trim() || null,
+        lines: cart.map((line) => ({
+          product_name: line.product_name,
+          size_name: line.size_name,
+          quantity: line.quantity,
+          modifiers: line.modifiers.map((m) => ({ name: m.name })),
+          notes: null,
+          bundle_key: line.bundle_key ?? null,
+          bundle_title: line.offer_title ?? null,
+        })),
+        lang,
+        labels: {
+          order: t("receipt.order"),
+          customer: t("receipt.customer"),
+          kitchenHint: t("receipt.kitchenHint"),
+          table: t("receipt.table"),
+        },
+      });
+      toast.success(
+        lang === "ar"
+          ? `اتبعت للمطبخ: ترابيزة ${floor.table}`
+          : `Sent to the bar: table ${floor.table}`,
+      );
+      void queryClient.invalidateQueries({ queryKey: ["table-sessions"] });
+      resetOrder();
+      void navigate({ to: "/floor" as never });
+    },
+    onError: (error) => toast.error(friendlyError(error, lang)),
+  });
+
   function resetOrder() {
     setCart([]);
     setRewardLineKey(null);
     setDiscount("");
     setDiscountReason("");
-      setOrderNote("");
+    setOrderNote("");
     setCustomerName("");
     setCustomerPhone("");
     setCustomer(null);
@@ -921,21 +1093,37 @@ function PosPage() {
     trimmedVenueReason.length >= 8 && (trimmedVenueReason.match(/[A-Za-zء-ي]/g)?.length ?? 0) >= 5;
   function requestClose() {
     if ((Number(retainedFloat) || 0) > (Number(closingCash) || 0)) {
-      toast.error(lang === "ar" ? "الفكة المتبقية أكبر من المبلغ المعدود" : "Retained float exceeds counted cash");
+      toast.error(
+        lang === "ar"
+          ? "الفكة المتبقية أكبر من المبلغ المعدود"
+          : "Retained float exceeds counted cash",
+      );
       return;
     }
     // Only a super admin decides who carries a shortage; anyone else closes and it waits for them.
     if (closeShortage > 0 && isSuperAdmin) {
       if (shortageMode === "staff" && !shortageStaffId) {
-        toast.error(lang === "ar" ? "اختر الموظف الذي سيتحمل العجز" : "Select the staff member who carries the shortage");
+        toast.error(
+          lang === "ar"
+            ? "اختر الموظف الذي سيتحمل العجز"
+            : "Select the staff member who carries the shortage",
+        );
         return;
       }
       if (shortageMode === "split" && shortageStaff.length === 0) {
-        toast.error(lang === "ar" ? "لا يوجد طاقم وردية لتوزيع العجز عليهم" : "No shift staff to split the shortage across");
+        toast.error(
+          lang === "ar"
+            ? "لا يوجد طاقم وردية لتوزيع العجز عليهم"
+            : "No shift staff to split the shortage across",
+        );
         return;
       }
       if (shortageMode === "venue" && !venueReasonValid) {
-        toast.error(lang === "ar" ? "اكتب سببًا واضحًا لتحميل العجز على المكان" : "Write a clear reason for the venue-absorbed shortage");
+        toast.error(
+          lang === "ar"
+            ? "اكتب سببًا واضحًا لتحميل العجز على المكان"
+            : "Write a clear reason for the venue-absorbed shortage",
+        );
         return;
       }
       closeShift.mutate({
@@ -957,7 +1145,11 @@ function PosPage() {
       return;
     }
     const t = closeEngine.data?.totals;
-    const tenderLabels: Array<{ key: "cash" | "instapay" | "visa" | "wallet" | "partner_tab"; ar: string; en: string }> = [
+    const tenderLabels: Array<{
+      key: "cash" | "instapay" | "visa" | "wallet" | "partner_tab";
+      ar: string;
+      en: string;
+    }> = [
       { key: "cash", ar: "كاش", en: "Cash" },
       { key: "instapay", ar: "انستاباي", en: "InstaPay" },
       { key: "visa", ar: "فيزا", en: "Visa" },
@@ -980,7 +1172,11 @@ function PosPage() {
       })),
       refunds:
         shiftRefunds.data && shiftRefunds.data.count > 0
-          ? { total: shiftRefunds.data.total, cash: shiftRefunds.data.cash, waste: cashierOnly ? undefined : shiftRefunds.data.waste }
+          ? {
+              total: shiftRefunds.data.total,
+              cash: shiftRefunds.data.cash,
+              waste: cashierOnly ? undefined : shiftRefunds.data.waste,
+            }
           : null,
       cash: {
         opening: preview.opening_cash,
@@ -996,32 +1192,40 @@ function PosPage() {
       variance: Math.round((counted - preview.expected_cash) * 100) / 100,
       shortage:
         closeShortage > 0 && !isSuperAdmin
-          ? { modeLabel: ar ? "مستني قرار السوبر أدمن" : "Waiting for the super admin", detail: null }
-          : closeShortage > 0
           ? {
-              modeLabel:
-                shortageMode === "split"
-                  ? ar
-                    ? "بالتساوي على طاقم الوردية"
-                    : "Split across shift staff"
-                  : shortageMode === "staff"
-                    ? ar
-                      ? "على موظف محدد"
-                      : "Specific staff member"
-                    : ar
-                      ? "على المكان"
-                      : "Absorbed by venue",
-              detail:
-                shortageMode === "staff"
-                  ? (staffName?.name ?? null)
-                  : shortageMode === "venue"
-                    ? trimmedVenueReason
-                    : null,
+              modeLabel: ar ? "مستني قرار السوبر أدمن" : "Waiting for the super admin",
+              detail: null,
             }
-          : null,
+          : closeShortage > 0
+            ? {
+                modeLabel:
+                  shortageMode === "split"
+                    ? ar
+                      ? "بالتساوي على طاقم الوردية"
+                      : "Split across shift staff"
+                    : shortageMode === "staff"
+                      ? ar
+                        ? "على موظف محدد"
+                        : "Specific staff member"
+                      : ar
+                        ? "على المكان"
+                        : "Absorbed by venue",
+                detail:
+                  shortageMode === "staff"
+                    ? (staffName?.name ?? null)
+                    : shortageMode === "venue"
+                      ? trimmedVenueReason
+                      : null,
+              }
+            : null,
       notes: closeNotes.trim() || null,
     });
-    if (!ok) toast.error(ar ? "المتصفح منع نافذة الطباعة — اسمح بالنوافذ المنبثقة" : "Popup blocked — allow popups to print");
+    if (!ok)
+      toast.error(
+        ar
+          ? "المتصفح منع نافذة الطباعة — اسمح بالنوافذ المنبثقة"
+          : "Popup blocked — allow popups to print",
+      );
   }
 
   // Emergency override: close a shift left open so the cashier is never blocked.
@@ -1029,7 +1233,8 @@ function PosPage() {
     mutationFn: async () => {
       const { error } = await supabase.rpc("force_close_stuck_shift", {
         _branch_id: currentBranchId!,
-        _reason: lang === "ar" ? "إغلاق وردية عالقة من شاشة الكاشير" : "Stuck shift closed from POS",
+        _reason:
+          lang === "ar" ? "إغلاق وردية عالقة من شاشة الكاشير" : "Stuck shift closed from POS",
       });
       if (error) throw error;
     },
@@ -1042,8 +1247,6 @@ function PosPage() {
     },
     onError: (error) => toast.error(friendlyError(error, lang)),
   });
-
-
 
   // Cashback levels set by the owner: each level's spend target pays its reward into the wallet.
   const cashback = useQuery({
@@ -1061,7 +1264,9 @@ function PosPage() {
     queryKey: ["pos-customer-cashback", customer?.id],
     enabled: cashbackOn && Boolean(customer?.id),
     queryFn: async () => {
-      const { data, error } = await supabase.rpc("customer_cashback", { _customer_id: customer!.id });
+      const { data, error } = await supabase.rpc("customer_cashback", {
+        _customer_id: customer!.id,
+      });
       if (error) throw error;
       const v = (data ?? {}) as Record<string, unknown>;
       return Math.max(Number(v["level"] ?? 1) - 1, 0);
@@ -1098,7 +1303,8 @@ function PosPage() {
   const visitRewardsOn = false;
   const visitsNeeded = 10;
   const visitStamps = Number(customer?.points_balance ?? 0);
-  const rewardEligible = visitRewardsOn && Boolean(customer) && visitStamps >= visitsNeeded && partnerMode !== "tab";
+  const rewardEligible =
+    visitRewardsOn && Boolean(customer) && visitStamps >= visitsNeeded && partnerMode !== "tab";
   const paySummary = summarizePayments(payRows, totals.total, walletBalance);
   const paidSum = paySummary.paid;
   const cashbackUsed = paySummary.cashbackUsed;
@@ -1126,7 +1332,9 @@ function PosPage() {
       const others = prev.filter((row) => row.methodKey !== "cashback");
       const rest = Math.round((totals.total - use) * 100) / 100;
       const base = others.length ? others : [newPayRow("cash")];
-      const adjusted = base.map((row, index) => (index === 0 ? { ...row, amount: rest > 0 ? String(rest) : "" } : { ...row, amount: "" }));
+      const adjusted = base.map((row, index) =>
+        index === 0 ? { ...row, amount: rest > 0 ? String(rest) : "" } : { ...row, amount: "" },
+      );
       return [newPayRow("cashback", String(use)), ...(rest > 0 ? adjusted : [])];
     });
   };
@@ -1156,7 +1364,9 @@ function PosPage() {
     setCustomerPhone(row.phone ?? "");
     setCustomerQuery("");
     setCustomerToolsOpen(false);
-    toast.success(`${row.name} · ${lang === "ar" ? "رصيد الكاش باك" : "Cashback"}: ${formatMoney(Number(row.wallet_balance), currency, lang)}`);
+    toast.success(
+      `${row.name} · ${lang === "ar" ? "رصيد الكاش باك" : "Cashback"}: ${formatMoney(Number(row.wallet_balance), currency, lang)}`,
+    );
   };
 
   const saveCustomer = useMutation({
@@ -1211,7 +1421,12 @@ function PosPage() {
       if (!onPartnerTab) {
         if (payRows.length === 0) throw new Error("Select a payment method");
         if (!payBalanced) throw new Error("Payments must match the order total");
-        if (cashbackOver) throw new Error(lang === "ar" ? "الكاش باك المستخدم أكبر من رصيد العميل" : "Cashback used exceeds the customer's wallet");
+        if (cashbackOver)
+          throw new Error(
+            lang === "ar"
+              ? "الكاش باك المستخدم أكبر من رصيد العميل"
+              : "Cashback used exceeds the customer's wallet",
+          );
       }
       if (tableMissing) throw new Error(t("pos.tableRequired"));
       const payments = toServerPayments(payRows, (key) => methodByKey(key)?.id ?? null);
@@ -1262,6 +1477,16 @@ function PosPage() {
       if (createdOrder?.id && createdOrder.id === orderRequest.doneOrderId) return;
       orderRequest.doneOrderId = createdOrder?.id ?? null;
       setPayOpen(false);
+      // Billing a table from the floor: the guests get up and the table is free again.
+      if (floor.checkout && floorSession && createdOrder?.id) {
+        const { error: closeError } = await sessionsTable()
+          .update({ status: "closed", order_id: createdOrder.id } as never)
+          .eq("id", floorSession.id);
+        if (closeError) toast.error(friendlyError(closeError, lang));
+        setFloorSession(null);
+        void queryClient.invalidateQueries({ queryKey: ["table-sessions"] });
+        void navigate({ to: "/pos", search: {} as never });
+      }
       const orderNumber = createdOrder?.number ?? null;
       setLastOrder(orderNumber ? invoiceSequence(orderNumber) : null);
       await queryClient.invalidateQueries({ queryKey: ["orders"] });
@@ -1329,7 +1554,9 @@ function PosPage() {
             `${me?.profile.first_name ?? ""} ${me?.profile.last_name ?? ""}`.trim();
           const cashierName = rawCashier || null;
           const walletMoves = walletRows ?? [];
-          const cashbackEarned = walletMoves.filter((w) => w.kind === "earn").reduce((sum, w) => sum + Number(w.amount), 0);
+          const cashbackEarned = walletMoves
+            .filter((w) => w.kind === "earn")
+            .reduce((sum, w) => sum + Number(w.amount), 0);
           const lastMove = walletMoves.at(-1);
           const changeAmount = change;
 
@@ -1339,10 +1566,12 @@ function PosPage() {
             orderNumber: order.order_number,
             createdAt: order.created_at,
             orderType:
-              ({ dine_in: "Dine-in", takeaway: "Takeaway", delivery: "Delivery" } as Record<
-                string,
-                string
-              >)[order.order_type] ?? order.order_type,
+              (
+                { dine_in: "Dine-in", takeaway: "Takeaway", delivery: "Delivery" } as Record<
+                  string,
+                  string
+                >
+              )[order.order_type] ?? order.order_type,
             tableNumber: order.table_number,
             cashier: cashierName,
             lines: order.order_items.map((it) => ({
@@ -1360,14 +1589,19 @@ function PosPage() {
             discount: order.discount_amount,
             total: order.total,
             payments: order.order_payments.map((p) => ({
-              method_key: p.method_key === "cashback" ? "cashback" : (p.payment_methods?.key ?? p.method_key),
+              method_key:
+                p.method_key === "cashback" ? "cashback" : (p.payment_methods?.key ?? p.method_key),
               amount: p.amount,
             })),
             customerName: order.customer_name,
             customerPhone: order.customer_phone,
             cashbackUsed: cashbackUsed,
             cashbackEarned,
-            walletBalance: lastMove ? Number(lastMove.balance_after) : customer ? walletBalance : null,
+            walletBalance: lastMove
+              ? Number(lastMove.balance_after)
+              : customer
+                ? walletBalance
+                : null,
             footerMessage: receiptSettings.data || null,
             change: changeAmount,
             currency,
@@ -1429,12 +1663,14 @@ function PosPage() {
     mutationFn: async () => {
       const { error } = await supabase.rpc("check_order_stock", {
         _branch_id: currentBranchId!,
-        _items: cart.filter((line) => !line.custom).map((line) => ({
-          product_id: line.product_id,
-          size_id: line.size_id,
-          quantity: line.quantity,
-          modifiers: line.modifiers,
-        })),
+        _items: cart
+          .filter((line) => !line.custom)
+          .map((line) => ({
+            product_id: line.product_id,
+            size_id: line.size_id,
+            quantity: line.quantity,
+            modifiers: line.modifiers,
+          })),
       });
       if (error) throw error;
     },
@@ -1452,13 +1688,19 @@ function PosPage() {
     mutationFn: async () => {
       const { error } = await supabase.rpc("begin_stock_override", {
         _branch_id: currentBranchId!,
-        _items: cart.filter((line) => !line.custom).map((line) => ({ product_id: line.product_id, quantity: line.quantity })) as never,
+        _items: cart
+          .filter((line) => !line.custom)
+          .map((line) => ({ product_id: line.product_id, quantity: line.quantity })) as never,
         _reason: "طوارئ / تجاوز المخزون المؤقت",
       });
       if (error) throw error;
     },
     onSuccess: () => {
-      toast.warning(lang === "ar" ? "تم تفعيل التجاوز الطارئ لمدة 8 ساعات وتسجيله في سجل التدقيق" : "Emergency bypass active for 8 hours and logged");
+      toast.warning(
+        lang === "ar"
+          ? "تم تفعيل التجاوز الطارئ لمدة 8 ساعات وتسجيله في سجل التدقيق"
+          : "Emergency bypass active for 8 hours and logged",
+      );
       setPayRows([newPayRow("cash", totals.total.toFixed(2))]);
       setCashReceived(totals.total.toFixed(2));
       setPayOpen(true);
@@ -1491,10 +1733,18 @@ function PosPage() {
                 <Badge variant="secondary">
                   {t("pos.shiftOpen")} · {formatMoney(shift.data.opening_cash, currency, lang)}
                 </Badge>
-                <InfoTip title="الوردية">الوردية هي فترة شغلك على الكاشير. بتفتحها في الأول وتكتب الفلوس اللي في الدرج، وكل البيع بيتسجل عليها. وفي الآخر تقفلها وتعدّ الدرج، والسيستم يقولك لو فيه عجز أو زيادة.</InfoTip>
+                <InfoTip title="الوردية">
+                  الوردية هي فترة شغلك على الكاشير. بتفتحها في الأول وتكتب الفلوس اللي في الدرج، وكل
+                  البيع بيتسجل عليها. وفي الآخر تقفلها وتعدّ الدرج، والسيستم يقولك لو فيه عجز أو
+                  زيادة.
+                </InfoTip>
               </span>
               {(can("expenses.create") || isSuperAdmin) && (
-                <Button className="font-semibold" variant="secondary" onClick={() => setExpenseOpen(true)}>
+                <Button
+                  className="font-semibold"
+                  variant="secondary"
+                  onClick={() => setExpenseOpen(true)}
+                >
                   <Wallet className="size-4" />
                   {lang === "ar" ? "مصروف من الدرج" : "Drawer expense"}
                 </Button>
@@ -1511,7 +1761,11 @@ function PosPage() {
               >
                 {lang === "ar" ? "طوارئ / تجاوز المخزون المؤقت" : "Emergency stock bypass"}
               </Button>
-              <InfoTip title="تجاوز المخزون المؤقت">زرار تستخدمه للضرورة القصوى بس، عشان تخلّي السيستم يكمّل البيعة حتى لو رصيد البار خلصان أو بالسالب مؤقتاً. بيفضل شغال 8 ساعات وبيتسجل باسمك، والخصم من المخزون بيكمل عادي — فلازم تظبط الرصيد بعدها بجرد أو شراء.</InfoTip>
+              <InfoTip title="تجاوز المخزون المؤقت">
+                زرار تستخدمه للضرورة القصوى بس، عشان تخلّي السيستم يكمّل البيعة حتى لو رصيد البار
+                خلصان أو بالسالب مؤقتاً. بيفضل شغال 8 ساعات وبيتسجل باسمك، والخصم من المخزون بيكمل
+                عادي — فلازم تظبط الرصيد بعدها بجرد أو شراء.
+              </InfoTip>
               <Button variant="outline" onClick={() => setRosterOpen(true)}>
                 <Users className="size-4" />
                 {lang === "ar" ? "تعديل طاقم الوردية" : "Edit shift staff"}
@@ -1547,9 +1801,13 @@ function PosPage() {
       />
       <BarReceiveDialog open={barReceiveOpen} onOpenChange={setBarReceiveOpen} />
 
-
       {shift.data && currentBranchId && (
-        <PosShiftKpis branchId={currentBranchId} shiftId={shift.data.id} currency={currency} lang={lang === "ar" ? "ar" : "en"} />
+        <PosShiftKpis
+          branchId={currentBranchId}
+          shiftId={shift.data.id}
+          currency={currency}
+          lang={lang === "ar" ? "ar" : "en"}
+        />
       )}
 
       {/* Shift gate: one clean centred card until a shift is open. */}
@@ -1560,7 +1818,9 @@ function PosPage() {
               <div className="mx-auto mb-3 grid size-14 place-items-center rounded-2xl bg-gradient-brand text-primary-foreground shadow-glow">
                 <Wallet className="size-6" />
               </div>
-              <h2 className="text-xl font-bold">{lang === "ar" ? "افتتاح وردية جديدة" : "Open a new shift"}</h2>
+              <h2 className="text-xl font-bold">
+                {lang === "ar" ? "افتتاح وردية جديدة" : "Open a new shift"}
+              </h2>
               <p className="mt-1 text-sm text-muted-foreground">{t("pos.needShift")}</p>
             </div>
             {stuckShift.data && (
@@ -1568,8 +1828,18 @@ function PosPage() {
                 <p className="text-sm font-medium text-destructive">{t("pos.stuckShiftTitle")}</p>
                 <p className="text-xs text-muted-foreground">
                   {t("pos.stuckShiftHint")
-                    .replace("{name}", stuckShift.data.user_profiles?.display_name || stuckShift.data.user_profiles?.first_name || "—")
-                    .replace("{time}", new Date(stuckShift.data.opened_at).toLocaleString(lang === "ar" ? "ar-EG" : "en-US"))}
+                    .replace(
+                      "{name}",
+                      stuckShift.data.user_profiles?.display_name ||
+                        stuckShift.data.user_profiles?.first_name ||
+                        "—",
+                    )
+                    .replace(
+                      "{time}",
+                      new Date(stuckShift.data.opened_at).toLocaleString(
+                        lang === "ar" ? "ar-EG" : "en-US",
+                      ),
+                    )}
                 </p>
                 <Button
                   variant="destructive"
@@ -1594,15 +1864,28 @@ function PosPage() {
               </div>
               <div className="space-y-2">
                 <Label>{lang === "ar" ? "طاقم الوردية" : "Shift crew"}</Label>
-                <StaffPicker value={rosterIds} onChange={setRosterIds} lang={lang === "ar" ? "ar" : "en"} />
+                <StaffPicker
+                  value={rosterIds}
+                  onChange={setRosterIds}
+                  lang={lang === "ar" ? "ar" : "en"}
+                />
               </div>
               <Button
                 size="lg"
                 className="h-12 w-full text-base"
-                disabled={!can("shifts.open") || !currentBranchId || openShift.isPending || Boolean(stuckShift.data)}
+                disabled={
+                  !can("shifts.open") ||
+                  !currentBranchId ||
+                  openShift.isPending ||
+                  Boolean(stuckShift.data)
+                }
                 onClick={() => openShift.mutate()}
               >
-                {openShift.isPending ? (lang === "ar" ? "جارٍ الفتح..." : "Opening...") : t("pos.openShift")}
+                {openShift.isPending
+                  ? lang === "ar"
+                    ? "جارٍ الفتح..."
+                    : "Opening..."
+                  : t("pos.openShift")}
               </Button>
             </div>
           </div>
@@ -1627,7 +1910,6 @@ function PosPage() {
         </AlertDialogContent>
       </AlertDialog>
 
-
       {shift.data && (
         <div className="grid gap-4 lg:grid-cols-[1fr_360px]">
           <div>
@@ -1648,7 +1930,11 @@ function PosPage() {
                       }
                     }
                   }}
-                  placeholder={lang === "ar" ? "ابحث عن صنف بالاسم أو الكود…" : "Search products by name or code…"}
+                  placeholder={
+                    lang === "ar"
+                      ? "ابحث عن صنف بالاسم أو الكود…"
+                      : "Search products by name or code…"
+                  }
                   aria-label={lang === "ar" ? "بحث الأصناف" : "Search products"}
                   className="h-12 ps-10 pe-10 text-base"
                 />
@@ -1725,7 +2011,9 @@ function PosPage() {
                           <p className="font-semibold text-foreground">{offer.title}</p>
                           <ul className="space-y-0.5 text-xs text-muted-foreground">
                             {offer.items.map((it) => {
-                              const p = (products.data ?? []).find((row) => row.id === it.product_id);
+                              const p = (products.data ?? []).find(
+                                (row) => row.id === it.product_id,
+                              );
                               return (
                                 <li key={`${offer.id}-${it.product_id}`}>
                                   {it.quantity}× {p ? label(p.name, p.name_ar) : "—"}
@@ -1909,7 +2197,10 @@ function PosPage() {
                 <span className="truncate">{t("pos.cart")}</span>
               </CardTitle>
               <div className="flex shrink-0 items-center gap-1.5">
-                <Select value={orderType} onValueChange={(v) => setOrderType(v as typeof orderType)}>
+                <Select
+                  value={orderType}
+                  onValueChange={(v) => setOrderType(v as typeof orderType)}
+                >
                   <SelectTrigger className="h-8 w-28 text-xs">
                     <SelectValue />
                   </SelectTrigger>
@@ -1945,7 +2236,9 @@ function PosPage() {
                       {lang === "ar" ? "العميل" : "Customer"}: {customer?.name || customerName}
                       {customer
                         ? ` (${lang === "ar" ? "كاش باك" : "Cashback"}: ${formatMoney(walletBalance, currency, lang)}${
-                            visitRewardsOn ? ` · ${lang === "ar" ? "زيارات" : "Visits"}: ${visitStamps}/${visitsNeeded}` : ""
+                            visitRewardsOn
+                              ? ` · ${lang === "ar" ? "زيارات" : "Visits"}: ${visitStamps}/${visitsNeeded}`
+                              : ""
                           })`
                         : ""}
                     </span>
@@ -2005,7 +2298,8 @@ function PosPage() {
                           onChange={(e) => setCustomerPhone(e.target.value)}
                           onKeyDown={(e) => {
                             const first = customerSearch.data?.[0];
-                            if (e.key === "Enter" && first && !customerQuery.trim()) pickCustomer(first);
+                            if (e.key === "Enter" && first && !customerQuery.trim())
+                              pickCustomer(first);
                           }}
                         />
                         {!customerQuery.trim() && searchTerm && (
@@ -2149,7 +2443,9 @@ function PosPage() {
                           {rewardEligible && !line.bundle_key && !line.custom && (
                             <button
                               type="button"
-                              onClick={() => setRewardLineKey((k) => (k === line.key ? null : line.key))}
+                              onClick={() =>
+                                setRewardLineKey((k) => (k === line.key ? null : line.key))
+                              }
                               className={`ms-2 mt-0.5 rounded px-1 text-[10px] font-bold ${
                                 rewardLineKey === line.key
                                   ? "bg-success/15 text-success"
@@ -2157,8 +2453,12 @@ function PosPage() {
                               }`}
                             >
                               {rewardLineKey === line.key
-                                ? lang === "ar" ? "مجاني ✓ (إلغاء)" : "Free ✓ (undo)"
-                                : lang === "ar" ? "اجعله مجاني" : "Make it free"}
+                                ? lang === "ar"
+                                  ? "مجاني ✓ (إلغاء)"
+                                  : "Free ✓ (undo)"
+                                : lang === "ar"
+                                  ? "اجعله مجاني"
+                                  : "Make it free"}
                             </button>
                           )}
                           {line.original_price != null && (
@@ -2176,45 +2476,45 @@ function PosPage() {
                             {line.quantity}×
                           </span>
                         ) : (
-                        <div className="flex h-7 items-center overflow-hidden rounded-md border border-input bg-background">
-                          <Button
-                            size="icon"
-                            variant="ghost"
-                            className="size-7 rounded-none"
-                            onClick={() =>
-                              setCart((prev) =>
-                                prev.flatMap((l) =>
-                                  l.key === line.key
-                                    ? l.quantity > 1
-                                      ? [{ ...l, quantity: l.quantity - 1 }]
-                                      : []
-                                    : [l],
-                                ),
-                              )
-                            }
-                            aria-label={lang === "ar" ? "تقليل الكمية" : "Decrease quantity"}
-                          >
-                            <Minus className="size-3" />
-                          </Button>
-                          <span className="w-5 text-center text-xs font-bold tabular-nums">
-                            {line.quantity}
-                          </span>
-                          <Button
-                            size="icon"
-                            variant="ghost"
-                            className="size-7 rounded-none"
-                            onClick={() =>
-                              setCart((prev) =>
-                                prev.map((l) =>
-                                  l.key === line.key ? { ...l, quantity: l.quantity + 1 } : l,
-                                ),
-                              )
-                            }
-                            aria-label={lang === "ar" ? "زيادة الكمية" : "Increase quantity"}
-                          >
-                            <Plus className="size-3" />
-                          </Button>
-                        </div>
+                          <div className="flex h-7 items-center overflow-hidden rounded-md border border-input bg-background">
+                            <Button
+                              size="icon"
+                              variant="ghost"
+                              className="size-7 rounded-none"
+                              onClick={() =>
+                                setCart((prev) =>
+                                  prev.flatMap((l) =>
+                                    l.key === line.key
+                                      ? l.quantity > 1
+                                        ? [{ ...l, quantity: l.quantity - 1 }]
+                                        : []
+                                      : [l],
+                                  ),
+                                )
+                              }
+                              aria-label={lang === "ar" ? "تقليل الكمية" : "Decrease quantity"}
+                            >
+                              <Minus className="size-3" />
+                            </Button>
+                            <span className="w-5 text-center text-xs font-bold tabular-nums">
+                              {line.quantity}
+                            </span>
+                            <Button
+                              size="icon"
+                              variant="ghost"
+                              className="size-7 rounded-none"
+                              onClick={() =>
+                                setCart((prev) =>
+                                  prev.map((l) =>
+                                    l.key === line.key ? { ...l, quantity: l.quantity + 1 } : l,
+                                  ),
+                                )
+                              }
+                              aria-label={lang === "ar" ? "زيادة الكمية" : "Increase quantity"}
+                            >
+                              <Plus className="size-3" />
+                            </Button>
+                          </div>
                         )}
                         <span className="whitespace-nowrap text-end text-[11px] font-bold tabular-nums">
                           {formatMoney(
@@ -2246,7 +2546,12 @@ function PosPage() {
                   </div>
                 )}
 
-                <Button type="button" variant="outline" className="w-full border-dashed" onClick={() => setCustomOpen(true)}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="w-full border-dashed"
+                  onClick={() => setCustomOpen(true)}
+                >
                   <Plus className="size-4" /> {lang === "ar" ? "صنف يدوي حر" : "Custom item"}
                 </Button>
                 <Dialog open={customOpen} onOpenChange={setCustomOpen}>
@@ -2256,30 +2561,66 @@ function PosPage() {
                     </DialogHeader>
                     <div className="grid gap-3">
                       <div className="grid gap-1">
-                        <Label htmlFor="custom-name">{lang === "ar" ? "اسم الصنف" : "Item name"}</Label>
-                        <Input id="custom-name" maxLength={80} value={customName} onChange={(e) => setCustomName(e.target.value)} />
+                        <Label htmlFor="custom-name">
+                          {lang === "ar" ? "اسم الصنف" : "Item name"}
+                        </Label>
+                        <Input
+                          id="custom-name"
+                          maxLength={80}
+                          value={customName}
+                          onChange={(e) => setCustomName(e.target.value)}
+                        />
                       </div>
                       <div className="grid grid-cols-2 gap-3">
                         <div className="grid gap-1">
-                          <Label htmlFor="custom-price">{lang === "ar" ? "السعر (ج.م)" : "Price (EGP)"}</Label>
-                          <Input id="custom-price" type="number" inputMode="decimal" min={0} step="0.5" value={customPrice} onChange={(e) => setCustomPrice(e.target.value)} />
+                          <Label htmlFor="custom-price">
+                            {lang === "ar" ? "السعر (ج.م)" : "Price (EGP)"}
+                          </Label>
+                          <Input
+                            id="custom-price"
+                            type="number"
+                            inputMode="decimal"
+                            min={0}
+                            step="0.5"
+                            value={customPrice}
+                            onChange={(e) => setCustomPrice(e.target.value)}
+                          />
                         </div>
                         <div className="grid gap-1">
-                          <Label htmlFor="custom-qty">{lang === "ar" ? "الكمية" : "Quantity"}</Label>
-                          <Input id="custom-qty" type="number" min={1} step="1" value={customQty} onChange={(e) => setCustomQty(e.target.value)} />
+                          <Label htmlFor="custom-qty">
+                            {lang === "ar" ? "الكمية" : "Quantity"}
+                          </Label>
+                          <Input
+                            id="custom-qty"
+                            type="number"
+                            min={1}
+                            step="1"
+                            value={customQty}
+                            onChange={(e) => setCustomQty(e.target.value)}
+                          />
                         </div>
                       </div>
                     </div>
                     <DialogFooter>
-                      <Button onClick={addCustomItem}>{lang === "ar" ? "إضافة للطلب" : "Add to order"}</Button>
+                      <Button onClick={addCustomItem}>
+                        {lang === "ar" ? "إضافة للطلب" : "Add to order"}
+                      </Button>
                     </DialogFooter>
                   </DialogContent>
                 </Dialog>
 
                 {cart.length > 0 && (
                   <div className="grid gap-1">
-                    <Label htmlFor="order-note">{lang === "ar" ? "ملاحظة على الطلب" : "Order note"}</Label>
-                    <Input id="order-note" maxLength={500} value={orderNote} onChange={(e) => setOrderNote(e.target.value)} placeholder={lang === "ar" ? "مثال: سكر خفيف" : "e.g. less sugar"} />
+                    <Label htmlFor="order-note">
+                      {lang === "ar" ? "ملاحظة على الطلب" : "Order note"}
+                    </Label>
+                    <Input
+                      id="order-note"
+                      maxLength={500}
+                      value={orderNote}
+                      onChange={(e) => setOrderNote(e.target.value)}
+                      placeholder={lang === "ar" ? "مثال: سكر خفيف" : "e.g. less sugar"}
+                    />
                   </div>
                 )}
 
@@ -2288,8 +2629,24 @@ function PosPage() {
                     <div className="flex items-center justify-between">
                       <Label htmlFor="discount">{t("pos.discount")}</Label>
                       <div className="flex gap-1">
-                        <Button type="button" size="sm" className="h-7 px-2" variant={discountMode === "amount" ? "default" : "outline"} onClick={() => setDiscountMode("amount")}>{currency}</Button>
-                        <Button type="button" size="sm" className="h-7 px-2" variant={discountMode === "percent" ? "default" : "outline"} onClick={() => setDiscountMode("percent")}>%</Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          className="h-7 px-2"
+                          variant={discountMode === "amount" ? "default" : "outline"}
+                          onClick={() => setDiscountMode("amount")}
+                        >
+                          {currency}
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          className="h-7 px-2"
+                          variant={discountMode === "percent" ? "default" : "outline"}
+                          onClick={() => setDiscountMode("percent")}
+                        >
+                          %
+                        </Button>
                       </div>
                     </div>
                     <Input
@@ -2344,27 +2701,43 @@ function PosPage() {
                   <div className="flex items-center justify-between rounded-md bg-success/10 px-2 py-1 text-xs font-medium text-success">
                     <span>
                       {rewardLineKey
-                        ? lang === "ar" ? "مشروب مجاني (مكافأة زيارات)" : "Free drink (visit reward)"
-                        : lang === "ar" ? `العميل كمّل ${visitsNeeded} زيارات: اختار مشروب مجاني` : `${visitsNeeded} visits reached: pick a free drink`}
+                        ? lang === "ar"
+                          ? "مشروب مجاني (مكافأة زيارات)"
+                          : "Free drink (visit reward)"
+                        : lang === "ar"
+                          ? `العميل كمّل ${visitsNeeded} زيارات: اختار مشروب مجاني`
+                          : `${visitsNeeded} visits reached: pick a free drink`}
                     </span>
-                    {rewardLineKey && <span className="tabular-nums">-{formatMoney(totals.rewardValue, currency, lang)}</span>}
+                    {rewardLineKey && (
+                      <span className="tabular-nums">
+                        -{formatMoney(totals.rewardValue, currency, lang)}
+                      </span>
+                    )}
                   </div>
                 )}
                 {cashbackOn && customer && cart.length > 0 && (
                   <div className="flex items-center justify-between rounded-md bg-secondary/60 px-2 py-1 text-xs font-medium">
                     <span>
                       {cashbackPreview.earn > 0
-                        ? lang === "ar" ? "هيكسب كاش باك" : "Cashback earned"
-                        : lang === "ar" ? "فاضل للكاش باك" : "Left to next cashback"}
+                        ? lang === "ar"
+                          ? "هيكسب كاش باك"
+                          : "Cashback earned"
+                        : lang === "ar"
+                          ? "فاضل للكاش باك"
+                          : "Left to next cashback"}
                     </span>
                     <span className="tabular-nums">
-                      {cashbackPreview.earn > 0 ? `+${formatMoney(cashbackPreview.earn, currency, lang)}` : formatMoney(cashbackPreview.left, currency, lang)}
+                      {cashbackPreview.earn > 0
+                        ? `+${formatMoney(cashbackPreview.earn, currency, lang)}`
+                        : formatMoney(cashbackPreview.left, currency, lang)}
                     </span>
                   </div>
                 )}
                 {cashbackOn && !customer && cart.length > 0 && !customerPhone.trim() && (
                   <p className="text-center text-[11px] text-muted-foreground">
-                    {lang === "ar" ? "ضيف موبايل الزبون عشان المشتريات دي تتحسب له في الكاش باك" : "Add the customer phone so this bill counts toward cashback"}
+                    {lang === "ar"
+                      ? "ضيف موبايل الزبون عشان المشتريات دي تتحسب له في الكاش باك"
+                      : "Add the customer phone so this bill counts toward cashback"}
                   </p>
                 )}
                 <div className="space-y-1 text-sm">
@@ -2402,16 +2775,40 @@ function PosPage() {
 
                   onClick={() => startPayment.mutate()}
                 >
-                  {lang === "ar" ? "الدفع والتسديد" : "Pay & settle"}
+                  {floor.checkout && floor.table
+                    ? lang === "ar"
+                      ? `حساب ترابيزة ${floor.table}`
+                      : `Bill table ${floor.table}`
+                    : lang === "ar"
+                      ? "الدفع والتسديد"
+                      : "Pay & settle"}
                 </Button>
+                {floor.table && !floor.checkout && (
+                  <Button
+                    variant="secondary"
+                    className="h-11 w-full text-base font-bold"
+                    disabled={
+                      cart.length === 0 || !can("pos.create_order") || sendToKitchen.isPending
+                    }
+                    onClick={() => sendToKitchen.mutate()}
+                  >
+                    {lang === "ar"
+                      ? `ابعت للمطبخ (ترابيزة ${floor.table})`
+                      : `Send to bar (table ${floor.table})`}
+                  </Button>
+                )}
                 {tableMissing && cart.length > 0 && (
                   <p className="text-center text-xs font-medium text-destructive">
-                    {lang === "ar" ? "اكتب رقم الترابيزة قبل الدفع" : "Enter the table number before paying"}
+                    {lang === "ar"
+                      ? "اكتب رقم الترابيزة قبل الدفع"
+                      : "Enter the table number before paying"}
                   </p>
                 )}
                 {discountReasonMissing && cart.length > 0 && (
                   <p className="text-center text-xs font-medium text-destructive">
-                    {lang === "ar" ? "اكتب سبب الخصم قبل الدفع" : "Enter the discount reason before paying"}
+                    {lang === "ar"
+                      ? "اكتب سبب الخصم قبل الدفع"
+                      : "Enter the discount reason before paying"}
                   </p>
                 )}
                 {lastOrder && (
@@ -2526,32 +2923,38 @@ function PosPage() {
             </DialogTitle>
           </DialogHeader>
           <div className="space-y-4">
-            {(allGroups.data ?? []).length === 0 && <EmptyState message={lang === "ar" ? "لا توجد إضافات" : "No extras"} />}
+            {(allGroups.data ?? []).length === 0 && (
+              <EmptyState message={lang === "ar" ? "لا توجد إضافات" : "No extras"} />
+            )}
             {(allGroups.data ?? []).map((group) => (
               <div key={group.id} className="space-y-2">
                 <Label>{label(group.name, group.name_ar)}</Label>
                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                  {group.modifier_options.filter((o) => o.is_active).map((option) => {
-                    const on = extrasLine?.modifiers.some((m) => m.option_id === option.id);
-                    return (
-                      <Button
-                        key={option.id}
-                        className="h-auto min-h-12 flex-col gap-0.5"
-                        variant={on ? "default" : "outline"}
-                        onClick={() => toggleLineExtra({
-                          option_id: option.id,
-                          name: label(option.name, option.name_ar),
-                          price_delta: Number(option.price_delta),
-                        })}
-                      >
-                        <span className="font-bold">{label(option.name, option.name_ar)}</span>
-                        <span className="text-xs tabular-nums opacity-80">
-                          {Number(option.price_delta) >= 0 ? "+" : "−"}
-                          {formatMoney(Math.abs(Number(option.price_delta)), currency, lang)}
-                        </span>
-                      </Button>
-                    );
-                  })}
+                  {group.modifier_options
+                    .filter((o) => o.is_active)
+                    .map((option) => {
+                      const on = extrasLine?.modifiers.some((m) => m.option_id === option.id);
+                      return (
+                        <Button
+                          key={option.id}
+                          className="h-auto min-h-12 flex-col gap-0.5"
+                          variant={on ? "default" : "outline"}
+                          onClick={() =>
+                            toggleLineExtra({
+                              option_id: option.id,
+                              name: label(option.name, option.name_ar),
+                              price_delta: Number(option.price_delta),
+                            })
+                          }
+                        >
+                          <span className="font-bold">{label(option.name, option.name_ar)}</span>
+                          <span className="text-xs tabular-nums opacity-80">
+                            {Number(option.price_delta) >= 0 ? "+" : "−"}
+                            {formatMoney(Math.abs(Number(option.price_delta)), currency, lang)}
+                          </span>
+                        </Button>
+                      );
+                    })}
                 </div>
               </div>
             ))}
@@ -2586,7 +2989,9 @@ function PosPage() {
                     setPartnerId("");
                   }}
                   className={`min-h-12 rounded-lg border px-3 py-2 text-sm font-bold ${
-                    partnerMode === "paid" ? "border-primary bg-primary/10 text-primary" : "border-border"
+                    partnerMode === "paid"
+                      ? "border-primary bg-primary/10 text-primary"
+                      : "border-border"
                   }`}
                 >
                   {lang === "ar" ? "دفع عادي" : "Regular payment"}
@@ -2595,7 +3000,9 @@ function PosPage() {
                   type="button"
                   onClick={() => setPartnerMode("tab")}
                   className={`min-h-12 rounded-lg border px-3 py-2 text-sm font-bold ${
-                    partnerMode === "tab" ? "border-accent bg-accent/20 text-accent-foreground" : "border-border"
+                    partnerMode === "tab"
+                      ? "border-accent bg-accent/20 text-accent-foreground"
+                      : "border-border"
                   }`}
                 >
                   {lang === "ar" ? "على حساب الشريك" : "Partner account"}
@@ -2630,15 +3037,21 @@ function PosPage() {
               {customer && walletBalance > 0 && (
                 <div className="flex animate-scale-in flex-wrap items-center justify-between gap-2 rounded-xl border border-accent/40 bg-gradient-to-br from-accent/15 to-accent/5 p-3">
                   <div className="flex items-center gap-3 text-sm">
-                    <span className="flex size-10 items-center justify-center rounded-xl bg-gradient-accent text-accent-foreground shadow-sm" aria-hidden>
+                    <span
+                      className="flex size-10 items-center justify-center rounded-xl bg-gradient-accent text-accent-foreground shadow-sm"
+                      aria-hidden
+                    >
                       <Coins className="size-5" />
                     </span>
                     <div>
-                    <p className="font-semibold">{lang === "ar" ? "رصيد كاش باك العميل" : "Customer cashback"}</p>
-                    <p className="tabular-nums text-muted-foreground">
-                      {formatMoney(walletBalance, currency, lang)}
-                      {cashbackUsed > 0 && ` · ${lang === "ar" ? "مستخدم" : "used"} ${formatMoney(cashbackUsed, currency, lang)}`}
-                    </p>
+                      <p className="font-semibold">
+                        {lang === "ar" ? "رصيد كاش باك العميل" : "Customer cashback"}
+                      </p>
+                      <p className="tabular-nums text-muted-foreground">
+                        {formatMoney(walletBalance, currency, lang)}
+                        {cashbackUsed > 0 &&
+                          ` · ${lang === "ar" ? "مستخدم" : "used"} ${formatMoney(cashbackUsed, currency, lang)}`}
+                      </p>
                     </div>
                   </div>
                   <Button type="button" icon={Coins} onClick={applyCashback}>
@@ -2653,7 +3066,8 @@ function PosPage() {
                   </Label>
                   <div className="flex flex-wrap gap-2">
                     {(methods.data ?? []).map((m) => {
-                      const only = payRows.length === 1 && payRows[0]?.methodKey === m.key && payBalanced;
+                      const only =
+                        payRows.length === 1 && payRows[0]?.methodKey === m.key && payBalanced;
                       return (
                         <Button
                           key={m.id}
@@ -2662,7 +3076,9 @@ function PosPage() {
                           variant={only ? "default" : "outline"}
                           className="min-h-10"
                           onClick={() => {
-                            setPayRows(singleTender(m.key, totals.total, () => newPayRow(m.key).id));
+                            setPayRows(
+                              singleTender(m.key, totals.total, () => newPayRow(m.key).id),
+                            );
                             if (m.key === "cash") setCashReceived(totals.total.toFixed(2));
                           }}
                         >
@@ -2691,9 +3107,7 @@ function PosPage() {
                           onValueChange={(value) =>
                             setPayRows((prev) =>
                               prev.map((r) =>
-                                r.id === row.id
-                                  ? { ...r, methodKey: value, amount: "" }
-                                  : r,
+                                r.id === row.id ? { ...r, methodKey: value, amount: "" } : r,
                               ),
                             )
                           }
@@ -2716,9 +3130,7 @@ function PosPage() {
                         </Select>
                       </div>
                       <div className="grid w-28 gap-1">
-                        <Label className="text-xs">
-                          {t("common.total")}
-                        </Label>
+                        <Label className="text-xs">{t("common.total")}</Label>
                         <Input
                           className="h-11"
                           inputMode="decimal"
@@ -2726,9 +3138,7 @@ function PosPage() {
                           onChange={(e) =>
                             setPayRows((prev) =>
                               prev.map((r) =>
-                                r.id === row.id
-                                  ? { ...r, amount: e.target.value }
-                                  : r,
+                                r.id === row.id ? { ...r, amount: e.target.value } : r,
                               ),
                             )
                           }
@@ -2747,10 +3157,15 @@ function PosPage() {
                       )}
                     </div>
 
-                    {(method as { receiver_account?: string | null } | undefined)?.receiver_account && (
+                    {(method as { receiver_account?: string | null } | undefined)
+                      ?.receiver_account && (
                       <p className="rounded-md bg-muted px-2 py-1 text-sm" dir="ltr">
-                        <span className="text-muted-foreground">{lang === "ar" ? "حوّل على: " : "Send to: "}</span>
-                        <b className="select-all">{(method as { receiver_account?: string | null }).receiver_account}</b>
+                        <span className="text-muted-foreground">
+                          {lang === "ar" ? "حوّل على: " : "Send to: "}
+                        </span>
+                        <b className="select-all">
+                          {(method as { receiver_account?: string | null }).receiver_account}
+                        </b>
                       </p>
                     )}
                     {isCashback && (
@@ -2760,7 +3175,6 @@ function PosPage() {
                           : `Wallet balance: ${formatMoney(walletBalance, currency, lang)}`}
                       </p>
                     )}
-
                   </div>
                 );
               })}
@@ -2836,8 +3250,7 @@ function PosPage() {
               disabled={
                 submitOrder.isPending ||
                 (onPartnerTab && !partnerId) ||
-                (!onPartnerTab &&
-                  (payRows.length === 0 || !payBalanced || cashbackOver))
+                (!onPartnerTab && (payRows.length === 0 || !payBalanced || cashbackOver))
               }
               onClick={() => submitOrder.mutate()}
             >
@@ -2851,7 +3264,13 @@ function PosPage() {
       <Dialog open={openCashOpen} onOpenChange={setOpenCashOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">{t("pos.openShift")}<InfoTip title="فتح الوردية">اكتب الفلوس الموجودة فعلاً في الدرج دلوقتي (الفكّة). ده رصيد البداية اللي هيتقارن بيه الدرج وقت القفل.</InfoTip></DialogTitle>
+            <DialogTitle className="flex items-center gap-2">
+              {t("pos.openShift")}
+              <InfoTip title="فتح الوردية">
+                اكتب الفلوس الموجودة فعلاً في الدرج دلوقتي (الفكّة). ده رصيد البداية اللي هيتقارن
+                بيه الدرج وقت القفل.
+              </InfoTip>
+            </DialogTitle>
           </DialogHeader>
           <div className="grid gap-2">
             <Label htmlFor="opening">{t("pos.openingCash")}</Label>
@@ -2864,7 +3283,11 @@ function PosPage() {
           </div>
           <div className="grid gap-2">
             <Label>{lang === "ar" ? "طاقم الوردية" : "Shift roster"}</Label>
-            <StaffPicker value={rosterIds} onChange={setRosterIds} lang={lang === "ar" ? "ar" : "en"} />
+            <StaffPicker
+              value={rosterIds}
+              onChange={setRosterIds}
+              lang={lang === "ar" ? "ar" : "en"}
+            />
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setOpenCashOpen(false)}>
@@ -2889,16 +3312,29 @@ function PosPage() {
                 <ReceiptText className="size-5" />
               </span>
               <div className="min-w-0">
-                <SheetTitle className="flex items-center gap-2 truncate font-display text-xl font-bold">{t("pos.closeShift")}<InfoTip title="قفل الوردية">عدّ الفلوس اللي في الدرج واكتبها. السيستم بيطرح رصيد البداية والمبيعات الكاش، ولو فيه فرق بيقولك عجز ولا زيادة، وتحدد مين يتحمل العجز.</InfoTip></SheetTitle>
+                <SheetTitle className="flex items-center gap-2 truncate font-display text-xl font-bold">
+                  {t("pos.closeShift")}
+                  <InfoTip title="قفل الوردية">
+                    عدّ الفلوس اللي في الدرج واكتبها. السيستم بيطرح رصيد البداية والمبيعات الكاش،
+                    ولو فيه فرق بيقولك عجز ولا زيادة، وتحدد مين يتحمل العجز.
+                  </InfoTip>
+                </SheetTitle>
                 <p className="mt-0.5 text-xs text-muted-foreground">
-                  {lang === "ar" ? "راجع الإيرادات، طابق الدرج، ثم أكّد الإغلاق" : "Review revenue, reconcile the drawer, then confirm"}
+                  {lang === "ar"
+                    ? "راجع الإيرادات، طابق الدرج، ثم أكّد الإغلاق"
+                    : "Review revenue, reconcile the drawer, then confirm"}
                 </p>
               </div>
             </div>
           </SheetHeader>
           <div className="shift-close-print min-h-0 flex-1 space-y-6 overflow-y-auto bg-muted px-4 py-5 sm:px-6">
             {shift.data?.id && (
-              <ShiftPaymentBreakdown branchId={currentBranchId} shiftId={shift.data.id} currency={currency} lang={lang === "ar" ? "ar" : "en"} />
+              <ShiftPaymentBreakdown
+                branchId={currentBranchId}
+                shiftId={shift.data.id}
+                currency={currency}
+                lang={lang === "ar" ? "ar" : "en"}
+              />
             )}
             {shift.data?.id && (refundsToDecide.data?.length ?? 0) > 0 && (
               <RefundBearerList
@@ -2973,13 +3409,21 @@ function PosPage() {
                 />
                 <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-xl bg-primary/10 px-4 py-3 font-bold">
                   <span>{t("pos.expectedPreview")}</span>
-                  <span className="font-display text-lg tabular-nums text-primary">{formatMoney(cashPreview.data.expected_cash, currency, lang)}</span>
+                  <span className="font-display text-lg tabular-nums text-primary">
+                    {formatMoney(cashPreview.data.expected_cash, currency, lang)}
+                  </span>
                 </div>
                 {closingCash !== "" && (
-                  <div className={`grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-xl px-4 py-3 font-bold ${closeShortage > 0 ? "bg-destructive/10 text-destructive" : "bg-success/10 text-success"}`}>
+                  <div
+                    className={`grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-xl px-4 py-3 font-bold ${closeShortage > 0 ? "bg-destructive/10 text-destructive" : "bg-success/10 text-success"}`}
+                  >
                     <span>{t("pos.varianceNow")}</span>
                     <span className="font-display text-lg tabular-nums">
-                      {formatMoney((Number(closingCash) || 0) - cashPreview.data.expected_cash, currency, lang)}
+                      {formatMoney(
+                        (Number(closingCash) || 0) - cashPreview.data.expected_cash,
+                        currency,
+                        lang,
+                      )}
                     </span>
                   </div>
                 )}
@@ -2987,13 +3431,20 @@ function PosPage() {
             )}
             <CollapsibleSection
               title={lang === "ar" ? "أدخل العد الفعلي" : "Enter the actual count"}
-              description={lang === "ar" ? "اكتب المبلغ الموجود فعليًا في الدرج" : "Enter the cash physically present in the drawer"}
+              description={
+                lang === "ar"
+                  ? "اكتب المبلغ الموجود فعليًا في الدرج"
+                  : "Enter the cash physically present in the drawer"
+              }
               icon={<Calculator className="size-4" />}
               className="border-primary/25 bg-card p-4 sm:p-5"
             >
               <div className="grid gap-5">
                 <div className="grid gap-2.5 rounded-2xl border border-primary/25 bg-primary/5 p-4">
-                  <Label htmlFor="closing" className="flex items-center gap-2 text-sm font-bold text-primary">
+                  <Label
+                    htmlFor="closing"
+                    className="flex items-center gap-2 text-sm font-bold text-primary"
+                  >
                     <Banknote className="size-4" />
                     {t("pos.closingCash")}
                   </Label>
@@ -3006,13 +3457,20 @@ function PosPage() {
                       placeholder="0"
                       className="h-16 rounded-2xl border-primary/30 bg-background pe-20 ps-5 font-display text-2xl font-black tabular-nums shadow-sm focus-visible:ring-primary"
                     />
-                    <span className="absolute inset-y-0 end-4 grid place-items-center text-sm font-bold text-muted-foreground">{currency}</span>
+                    <span className="absolute inset-y-0 end-4 grid place-items-center text-sm font-bold text-muted-foreground">
+                      {currency}
+                    </span>
                   </div>
                 </div>
                 <div className="grid gap-2.5 rounded-2xl border border-accent/40 bg-accent/5 p-4">
-                  <Label htmlFor="retained" className="flex items-center gap-2 text-sm font-bold text-accent-foreground">
+                  <Label
+                    htmlFor="retained"
+                    className="flex items-center gap-2 text-sm font-bold text-accent-foreground"
+                  >
                     <Wallet className="size-4" />
-                    {lang === "ar" ? "الفكة المتبقية للوردية القادمة" : "Retained float for next shift"}
+                    {lang === "ar"
+                      ? "الفكة المتبقية للوردية القادمة"
+                      : "Retained float for next shift"}
                   </Label>
                   <div className="relative">
                     <Input
@@ -3023,15 +3481,23 @@ function PosPage() {
                       placeholder="0"
                       className="h-14 rounded-2xl border-accent/40 bg-background pe-20 ps-5 font-display text-xl font-black tabular-nums shadow-sm focus-visible:ring-accent"
                     />
-                    <span className="absolute inset-y-0 end-4 grid place-items-center text-sm font-bold text-muted-foreground">{currency}</span>
+                    <span className="absolute inset-y-0 end-4 grid place-items-center text-sm font-bold text-muted-foreground">
+                      {currency}
+                    </span>
                   </div>
                 </div>
                 {/* An empty float counts as 0, so nobody is stuck on a blank field. */}
                 {closingCash !== "" && (
                   <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-2xl bg-accent/15 px-5 py-4">
-                    <span className="text-sm font-bold text-foreground">{lang === "ar" ? "المبلغ المورد للخزينة" : "Cash drop to safe"}</span>
+                    <span className="text-sm font-bold text-foreground">
+                      {lang === "ar" ? "المبلغ المورد للخزينة" : "Cash drop to safe"}
+                    </span>
                     <span className="shrink-0 font-display text-2xl font-black tabular-nums text-accent-foreground">
-                      {formatMoney(Math.max(0, (Number(closingCash) || 0) - (Number(retainedFloat) || 0)), currency, lang)}
+                      {formatMoney(
+                        Math.max(0, (Number(closingCash) || 0) - (Number(retainedFloat) || 0)),
+                        currency,
+                        lang,
+                      )}
                     </span>
                   </div>
                 )}
@@ -3067,7 +3533,9 @@ function PosPage() {
                   <div className="grid gap-4 rounded-2xl border border-destructive/30 bg-destructive/5 p-5">
                     <div className="grid gap-1">
                       <p className="font-display text-base font-bold text-destructive">
-                        {lang === "ar" ? "عجز في الدرج — مين يتحمله؟" : "Drawer shortage — who carries it?"}
+                        {lang === "ar"
+                          ? "عجز في الدرج — مين يتحمله؟"
+                          : "Drawer shortage — who carries it?"}
                       </p>
                       <p className="text-sm text-muted-foreground">
                         {lang === "ar"
@@ -3076,28 +3544,41 @@ function PosPage() {
                       </p>
                     </div>
                     <div className="grid gap-2.5">
-                      {([
+                      {[
                         {
                           key: "split" as ShortageMode,
-                          label: lang === "ar" ? "توزيع بالتساوي على طاقم الوردية" : "Split equally across shift staff",
-                          hint: lang === "ar" ? `${shortageStaff.length} موظف — جزاء معلّق لكل منهم` : `${shortageStaff.length} staff — pending penalty each`,
+                          label:
+                            lang === "ar"
+                              ? "توزيع بالتساوي على طاقم الوردية"
+                              : "Split equally across shift staff",
+                          hint:
+                            lang === "ar"
+                              ? `${shortageStaff.length} موظف — جزاء معلّق لكل منهم`
+                              : `${shortageStaff.length} staff — pending penalty each`,
                           disabled: false,
                         },
                         {
                           key: "staff" as ShortageMode,
                           label: lang === "ar" ? "تحميل على موظف محدد" : "Charge one staff member",
-                          hint: lang === "ar" ? "جزاء معلّق بكامل العجز" : "Pending penalty for the full shortage",
+                          hint:
+                            lang === "ar"
+                              ? "جزاء معلّق بكامل العجز"
+                              : "Pending penalty for the full shortage",
                           disabled: false,
                         },
                         {
                           key: "venue" as ShortageMode,
                           label: lang === "ar" ? "تحمل المكان" : "Venue absorbed",
                           hint: canAbsorbShortage
-                            ? lang === "ar" ? "فرق تشغيل معتمد من الإدارة — يُخصم من صافي ربح الفترة" : "Manager-approved operating variance — deducted from period net profit"
-                            : lang === "ar" ? "يتطلب صلاحية مدير أو شريك" : "Requires a manager or partner",
+                            ? lang === "ar"
+                              ? "فرق تشغيل معتمد من الإدارة — يُخصم من صافي ربح الفترة"
+                              : "Manager-approved operating variance — deducted from period net profit"
+                            : lang === "ar"
+                              ? "يتطلب صلاحية مدير أو شريك"
+                              : "Requires a manager or partner",
                           disabled: !canAbsorbShortage,
                         },
-                      ]).map((option) => (
+                      ].map((option) => (
                         <button
                           key={option.key}
                           type="button"
@@ -3109,7 +3590,9 @@ function PosPage() {
                               : "border-border bg-card hover:bg-muted"
                           }`}
                         >
-                          <p className="font-display text-sm font-bold text-foreground">{option.label}</p>
+                          <p className="font-display text-sm font-bold text-foreground">
+                            {option.label}
+                          </p>
                           <p className="mt-0.5 text-xs text-muted-foreground">{option.hint}</p>
                         </button>
                       ))}
@@ -3131,7 +3614,9 @@ function PosPage() {
                     {shortageMode === "venue" && (
                       <div className="grid gap-2.5">
                         <Label htmlFor="venue-shortage-reason" className="text-sm font-bold">
-                          {lang === "ar" ? "سبب تحميل العجز على المكان (إلزامي)" : "Reason for venue-absorbed shortage (required)"}
+                          {lang === "ar"
+                            ? "سبب تحميل العجز على المكان (إلزامي)"
+                            : "Reason for venue-absorbed shortage (required)"}
                         </Label>
                         <Textarea
                           id="venue-shortage-reason"
@@ -3270,7 +3755,17 @@ function Row({ label, value }: { label: string; value: string }) {
 }
 
 /** Live KPI strip for the open shift; money comes from the shared finance engine. */
-function PosShiftKpis({ branchId, shiftId, currency, lang }: { branchId: string; shiftId: string; currency: string; lang: "ar" | "en" }) {
+function PosShiftKpis({
+  branchId,
+  shiftId,
+  currency,
+  lang,
+}: {
+  branchId: string;
+  shiftId: string;
+  currency: string;
+  lang: "ar" | "en";
+}) {
   const ar = lang === "ar";
   const engine = useFinancialEngine({ branchId, shiftIds: [shiftId] });
   const count = useQuery({
@@ -3290,14 +3785,43 @@ function PosShiftKpis({ branchId, shiftId, currency, lang }: { branchId: string;
   const money = (v: number | undefined) => (v === undefined ? "—" : formatMoney(v, currency, lang));
   return (
     <KpiGrid cols={4}>
-      <KpiCard label={ar ? "إجمالي مبيعات الوردية" : "Shift sales"} value={money(s?.netSales)} tone="brand" formula={ar ? "الإجمالي − العروض − الخصومات − المرتجعات." : "Gross − offers − discounts − refunds."} />
-      <KpiCard label={ar ? "عدد الطلبات" : "Orders"} value={count.data ?? "—"} formula={ar ? "عدد فواتير الوردية غير الملغاة." : "Non-cancelled invoices in this shift."} />
-      <KpiCard label={ar ? "النقدية المتوقعة في الدرج" : "Expected drawer cash"} value={money(s?.expectedCash)} formula={ar ? "عهدة الفتح + مبيعات الكاش − مرتجعات الكاش − مصروفات الوردية." : "Opening float + cash sales − cash refunds − shift expenses."} />
+      <KpiCard
+        label={ar ? "إجمالي مبيعات الوردية" : "Shift sales"}
+        value={money(s?.netSales)}
+        tone="brand"
+        formula={
+          ar ? "الإجمالي − العروض − الخصومات − المرتجعات." : "Gross − offers − discounts − refunds."
+        }
+      />
+      <KpiCard
+        label={ar ? "عدد الطلبات" : "Orders"}
+        value={count.data ?? "—"}
+        formula={ar ? "عدد فواتير الوردية غير الملغاة." : "Non-cancelled invoices in this shift."}
+      />
+      <KpiCard
+        label={ar ? "النقدية المتوقعة في الدرج" : "Expected drawer cash"}
+        value={money(s?.expectedCash)}
+        formula={
+          ar
+            ? "عهدة الفتح + مبيعات الكاش − مرتجعات الكاش − مصروفات الوردية."
+            : "Opening float + cash sales − cash refunds − shift expenses."
+        }
+      />
       <KpiCard
         label={ar ? "عجز / زيادة النقدية" : "Short / over"}
-        value={s?.variance === null || s?.variance === undefined ? (ar ? "عند الإغلاق" : "At close") : money(s.variance)}
+        value={
+          s?.variance === null || s?.variance === undefined
+            ? ar
+              ? "عند الإغلاق"
+              : "At close"
+            : money(s.variance)
+        }
         tone={s?.variance ? (s.variance < 0 ? "bad" : "good") : undefined}
-        formula={ar ? "النقدية المعدودة عند الإغلاق − النقدية المتوقعة." : "Counted closing cash − expected cash."}
+        formula={
+          ar
+            ? "النقدية المعدودة عند الإغلاق − النقدية المتوقعة."
+            : "Counted closing cash − expected cash."
+        }
       />
     </KpiGrid>
   );

@@ -81,7 +81,7 @@ test("navigation shows 15 main pages, and every merged page is still reachable",
   const main = HUBS.flatMap((hub) => hub.tabs);
   assert.equal(main.length, 15, main.map((t) => t.to).join(", "));
   const reachable = new Set(main.flatMap((t) => [t.to, ...(t.children ?? []).map((c) => c.to)]));
-  for (const page of ["/refunds", "/warehouse", "/recipes", "/addons", "/partners", "/partner-tabs", "/roles", "/qr", "/audit", "/guide"]) {
+  for (const page of ["/floor", "/refunds", "/warehouse", "/recipes", "/addons", "/partners", "/partner-tabs", "/roles", "/qr", "/audit", "/guide"]) {
     assert.ok(reachable.has(page), `${page} lost from navigation`);
     assert.equal(hubForPath(page) !== undefined, true, `${page} has no hub`);
   }
