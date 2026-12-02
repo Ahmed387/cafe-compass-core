@@ -23,7 +23,7 @@ export const Route = createFileRoute("/_authenticated/roles")({
   head: () => ({
     meta: [
       { title: "Permission matrix — 20s Coffee" },
-      { name: "description", content: "Control critical actions for Super Admin, Manager and Cashier." },
+      { name: "description", content: "Control critical actions for Super Admin, Manager, Partner and Cashier." },
       { property: "og:title", content: "Permission matrix — 20s Coffee" },
       { property: "og:description", content: "A secure critical-action permission matrix." },
       { property: "og:type", content: "website" },
@@ -39,8 +39,17 @@ type RoleRow = {
   role_permissions: Array<{ permissions: { key: string } | null }> | null;
 };
 
-const ROLE_NAMES = ["Super Admin", "Manager", "Cashier"] as const;
+const ROLE_NAMES = ["Super Admin", "Manager", "Partner", "Cashier"] as const;
+
+/** Shown in Arabic; the role keeps its English name in the database. */
+const ROLE_LABELS_AR: Record<string, string> = { "Super Admin": "سوبر أدمن", Manager: "مدير", Partner: "شريك", Cashier: "كاشير" };
 const ACTIONS = [
+  { key: "reports.sales", ar: "عرض المبيعات", en: "View sales reports" },
+  { key: "partners.view", ar: "عرض صفحة الشركاء", en: "View partners" },
+  { key: "partners.view_profit", ar: "عرض نصيب الشركاء من الأرباح", en: "View partners' profit share" },
+  { key: "analytics.view", ar: "عرض التحليلات", en: "View analytics" },
+  { key: "expenses.view", ar: "عرض المصروفات", en: "View expenses" },
+  { key: "treasury.view", ar: "عرض الخزنة", en: "View treasury" },
   { key: "products.view_cost", ar: "عرض تكلفة المنتجات", en: "View product costs" },
   { key: "reports.profit", ar: "عرض الأرباح", en: "View profit reports" },
   { key: "shifts.adjust_cash", ar: "فتح / تعديل الدرج يدويًا", en: "Open / adjust drawer manually" },
@@ -115,7 +124,7 @@ function RolesPage() {
                 <TableHead key={role.id} className="min-w-36 text-center">
                   <span className="inline-flex items-center gap-2">
                     {role.name === "Super Admin" && <LockKeyhole className="size-4 text-primary" />}
-                    {role.name}
+                    {ar ? (ROLE_LABELS_AR[role.name] ?? role.name) : role.name}
                   </span>
                 </TableHead>
               ))}

@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { createClient } from "@supabase/supabase-js";
 
 import { isQrMenuCandidate, normalizeName, sellableAtCashier } from "./menu-names";
+import { buildProductMenu, type MenuArt, type MenuCategory, type MenuProduct } from "./qr-menu";
 
 import type {
   ServeType,
@@ -10,6 +11,7 @@ import type {
   SoftOpeningItem,
   SoftOpeningVariant,
 } from "./soft-opening-catalog";
+import { ITEM_IMAGE_KEYS } from "./soft-opening-catalog";
 
 type CategoryRow = Omit<SoftOpeningCategory, "items">;
 type ItemRow = Omit<SoftOpeningItem, "variants" | "addons">;
@@ -23,8 +25,45 @@ export const getSoftOpeningCatalog = createServerFn({ method: "GET" }).handler(
  * yet, so a product added at the cashier shows up for customers without a second entry.
  */
 export const getQrMenuCatalog = createServerFn({ method: "GET" }).handler(
-  async (): Promise<SoftOpeningCategory[]> => buildCatalog(true),
+  async (): Promise<SoftOpeningCategory[]> => {
+    const [legacy, live] = await Promise.all([buildCatalog(false).catch(() => []), liveMenuRows()]);
+    // No server key or the read failed: keep the old QR list (with cashier prices) rather than an empty menu.
+    if (!live || live.products.length === 0) return buildCatalog(true);
+    const art = new Map<string, MenuArt>();
+    for (const item of legacy.flatMap((c) => c.items)) {
+      const value = { image_key: item.image_key, serve_type: item.serve_type, addons: item.addons };
+      art.set(normalizeName(item.name_ar), value);
+      if (item.name_en) art.set(normalizeName(item.name_en), value);
+    }
+    const photos = await signProductPhotos(live.products.map((p) => p.image_url).filter((u): u is string => Boolean(u)));
+    return buildProductMenu(live.products, live.categories, art, photos, ITEM_IMAGE_KEYS);
+  },
 );
+
+/** Active cashier products and categories, read on the server (products are not public). Null on failure. */
+async function liveMenuRows(): Promise<{ products: MenuProduct[]; categories: MenuCategory[] } | null> {
+  try {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const [products, categories] = await Promise.all([
+      supabaseAdmin
+        .from("products")
+        .select(
+          "id, name, name_ar, base_price, is_available, image_url, display_order, category_id, sizes:product_sizes(id, name, name_ar, price_delta, is_active, display_order)",
+        )
+        .eq("is_active", true),
+      supabaseAdmin.from("categories").select("id, name, name_ar, display_order").eq("is_active", true),
+    ]);
+    if (products.error) throw products.error;
+    if (categories.error) throw categories.error;
+    return {
+      products: (products.data ?? []) as unknown as MenuProduct[],
+      categories: (categories.data ?? []) as MenuCategory[],
+    };
+  } catch (e) {
+    console.error("[menu] cashier products unavailable, using the old QR list", e);
+    return null;
+  }
+}
 
 async function buildCatalog(includeCashierOnly: boolean): Promise<SoftOpeningCategory[]> {
     const client = createClient(
@@ -265,4 +304,31 @@ export const getMenuOffers = createServerFn({ method: "GET" }).handler(async ():
     product_name_ar: (row["product_name_ar"] as string | null) ?? null,
     ends_at: (row["ends_at"] as string | null) ?? null,
   }));
+});
+
+/** Music and background photos the owner uploaded for the public menu (settings key "qr_menu_media"). */
+export type MenuMedia = { music: string | null; backgrounds: string[] };
+
+export const getMenuMedia = createServerFn({ method: "GET" }).handler(async (): Promise<MenuMedia> => {
+  try {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data } = await supabaseAdmin
+      .from("app_settings")
+      .select("value")
+      .eq("key", "qr_menu_media")
+      .is("branch_id", null)
+      .limit(1)
+      .maybeSingle();
+    const value = (data?.value ?? {}) as { music?: string | null; backgrounds?: string[] };
+    const paths = [value.music, ...(value.backgrounds ?? [])].filter((p): p is string => Boolean(p));
+    if (paths.length === 0) return { music: null, backgrounds: [] };
+    const signed = await signProductPhotos(paths);
+    return {
+      music: value.music ? (signed.get(value.music) ?? null) : null,
+      backgrounds: (value.backgrounds ?? []).map((p) => signed.get(p)).filter((u): u is string => Boolean(u)),
+    };
+  } catch (e) {
+    console.error("[menu] media unavailable", e);
+    return { music: null, backgrounds: [] };
+  }
 });
