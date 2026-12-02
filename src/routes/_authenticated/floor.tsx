@@ -4,7 +4,7 @@ import { Armchair, Clock, Minus, Plus, Receipt, Settings2, UtensilsCrossed } fro
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
-import { CafeTable } from "@/components/floor/CafeTable";
+import { FloorHall, type HallTable } from "@/components/floor/FloorHall";
 import { CAST, FLOOR_GUEST_CSS } from "@/components/floor/FloorGuest";
 import { NoPermission, PageHeader } from "@/components/layout/AppShell";
 import { Button } from "@/components/ui/button";
@@ -143,6 +143,21 @@ function FloorPage() {
       <NoPermission message={ar ? "مش مسموح لك تشوف الصالة." : "You cannot view the floor."} />
     );
 
+  const hallTables: HallTable[] = labels.map((label) => {
+    const s = byLabel.get(label);
+    const gone = !s ? leavingByLabel.get(label) : undefined;
+    const showLeaving = Boolean(gone && seenOpen.current.has(gone.id));
+    return {
+      label,
+      id: s?.id ?? null,
+      seated: s ? castFor(s.id, s.guests, CAST.length) : [],
+      leaving: gone && showLeaving ? castFor(gone.id, gone.guests, CAST.length) : [],
+      leavingId: gone?.id ?? null,
+      total: s ? formatMoney(sessionTotal(s.lines ?? []), "EGP", lang) : null,
+      minutes: s ? minutesSince(s.opened_at, now) : null,
+    };
+  });
+
   const busy = open.length;
   const openValue = open.reduce((s, t) => s + sessionTotal(t.lines ?? []), 0);
 
@@ -181,160 +196,153 @@ function FloorPage() {
         }
       />
 
-      <div className="rounded-3xl border bg-gradient-to-b from-amber-950/90 via-stone-900 to-stone-950 p-4 shadow-inner sm:p-6">
-        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5">
-          {labels.map((label) => {
-            const s = byLabel.get(label);
-            const gone = !s ? leavingByLabel.get(label) : undefined;
-            const showLeaving = gone && seenOpen.current.has(gone.id);
-            const lines = s?.lines ?? [];
-            const total = sessionTotal(lines);
-            const minutes = s ? minutesSince(s.opened_at, now) : 0;
-            return (
-              <div
-                key={label}
-                className={`relative flex min-h-[188px] flex-col rounded-2xl border p-3 text-stone-100 transition ${
-                  s
-                    ? "border-amber-400/60 bg-amber-900/40 shadow-[0_0_24px_-6px_rgba(251,191,36,0.55)]"
-                    : "border-stone-700 bg-stone-800/60"
-                }`}
-              >
-                <div className="flex items-center justify-between">
-                  <span className="flex items-baseline gap-1.5">
-                    <span className="text-xs text-stone-400">{ar ? "ترابيزة" : "Table"}</span>
-                    <span className="max-w-[9rem] truncate text-2xl font-black text-amber-200">
-                      {label}
-                    </span>
-                  </span>
-                  {s && (
-                    <span
-                      className={`flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] ${minutes >= 90 ? "bg-red-600/80" : "bg-stone-900/70"}`}
-                    >
-                      <Clock className="h-3 w-3" />
-                      {minutes} {ar ? "د" : "m"}
-                    </span>
-                  )}
-                </div>
+      {/* the whole café as one hall: tap a table to seat guests or to add to their order */}
+      <FloorHall
+        ar={ar}
+        canTap={canOrder && !openTable.isPending}
+        tables={hallTables}
+        onTap={(t) =>
+          t.id
+            ? void navigate({ to: "/pos", search: { table: t.label } as never })
+            : openTable.mutate(t.label)
+        }
+      />
 
-                {/* the table itself: tap it to seat guests, or to add to their order */}
-                <CafeTable
-                  label={label}
-                  busy={Boolean(s)}
-                  seated={s ? castFor(s.id, s.guests, CAST.length) : []}
-                  leaving={showLeaving ? castFor(gone.id, gone.guests, CAST.length) : []}
-                  seatedKey={s?.id ?? label}
-                  leavingKey={gone?.id ?? `${label}-out`}
-                  disabled={!canOrder || openTable.isPending}
-                  hint={
-                    s
-                      ? ar
-                        ? `ترابيزة ${label}: اضغط لطلب جديد`
-                        : `Table ${label}: tap to order`
-                      : ar
-                        ? `ترابيزة ${label}: اضغط عشان تقعّد زباين وتاخد الطلب`
-                        : `Table ${label}: tap to seat guests and order`
-                  }
-                  onTap={() =>
-                    s
-                      ? void navigate({ to: "/pos", search: { table: label } as never })
-                      : openTable.mutate(label)
-                  }
-                />
-
-                {s ? (
-                  <>
-                    <div className="flex items-center justify-between text-xs text-stone-300">
-                      <span>
-                        {sessionItemCount(lines)} {ar ? "صنف" : "items"}
-                        {s.rounds > 0 ? ` · ${s.rounds} ${ar ? "طلب" : "rounds"}` : ""}
-                      </span>
-                      <span className="font-bold text-amber-300">
-                        {formatMoney(total, "EGP", lang)}
-                      </span>
-                    </div>
-                    {canOrder && (
-                      <div className="mt-1 flex items-center justify-center gap-1 text-xs">
-                        <Button
-                          size="icon"
-                          variant="ghost"
-                          className="h-6 w-6 text-stone-200"
-                          aria-label={ar ? "فرد أقل" : "One guest fewer"}
-                          disabled={s.guests <= 1}
-                          onClick={() => setGuests.mutate({ id: s.id, guests: s.guests - 1 })}
-                        >
-                          <Minus className="h-3 w-3" />
-                        </Button>
-                        <span>
-                          {s.guests} {ar ? "أفراد" : "guests"}
+      {/* the open tables' controls: bill, guests, close */}
+      {open.length > 0 && (
+        <div className="rounded-3xl border bg-gradient-to-b from-amber-950/90 via-stone-900 to-stone-950 p-4 shadow-inner sm:p-6">
+          <h2 className="mb-3 text-sm font-bold text-amber-200">
+            {ar ? "الترابيزات المفتوحة" : "Open tables"}
+          </h2>
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5">
+            {labels
+              .filter((label) => byLabel.has(label))
+              .map((label) => {
+                const s = byLabel.get(label);
+                const lines = s?.lines ?? [];
+                const total = sessionTotal(lines);
+                const minutes = s ? minutesSince(s.opened_at, now) : 0;
+                return (
+                  <div
+                    key={label}
+                    className={`relative flex min-h-[120px] flex-col rounded-2xl border p-3 text-stone-100 transition ${
+                      s
+                        ? "border-amber-400/60 bg-amber-900/40 shadow-[0_0_24px_-6px_rgba(251,191,36,0.55)]"
+                        : "border-stone-700 bg-stone-800/60"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="flex items-baseline gap-1.5">
+                        <span className="text-xs text-stone-400">{ar ? "ترابيزة" : "Table"}</span>
+                        <span className="max-w-[9rem] truncate text-2xl font-black text-amber-200">
+                          {label}
                         </span>
-                        <Button
-                          size="icon"
-                          variant="ghost"
-                          className="h-6 w-6 text-stone-200"
-                          aria-label={ar ? "فرد زيادة" : "One more guest"}
-                          disabled={s.guests >= 20}
-                          onClick={() => setGuests.mutate({ id: s.id, guests: s.guests + 1 })}
+                      </span>
+                      {s && (
+                        <span
+                          className={`flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] ${minutes >= 90 ? "bg-red-600/80" : "bg-stone-900/70"}`}
                         >
-                          <Plus className="h-3 w-3" />
-                        </Button>
-                      </div>
-                    )}
-                    {canOrder && (
-                      <div className="mt-auto grid grid-cols-2 gap-1.5 pt-2">
-                        <Button
-                          size="sm"
-                          variant="secondary"
-                          icon={UtensilsCrossed}
-                          onClick={() =>
-                            void navigate({ to: "/pos", search: { table: label } as never })
-                          }
-                        >
-                          {ar ? "طلب" : "Order"}
-                        </Button>
-                        <Button
-                          size="sm"
-                          icon={Receipt}
-                          disabled={lines.length === 0}
-                          onClick={() =>
-                            void navigate({
-                              to: "/pos",
-                              search: { table: label, checkout: 1 } as never,
-                            })
-                          }
-                        >
-                          {ar ? "الحساب" : "Bill"}
-                        </Button>
-                        {lines.length === 0 && (
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            className="col-span-2 h-7 text-xs text-stone-300"
-                            onClick={() => cancelTable.mutate(s)}
-                          >
-                            {ar ? "قفل الترابيزة (مطلبوش)" : "Close (no order)"}
-                          </Button>
+                          <Clock className="h-3 w-3" />
+                          {minutes} {ar ? "د" : "m"}
+                        </span>
+                      )}
+                    </div>
+
+                    {s ? (
+                      <>
+                        <div className="flex items-center justify-between text-xs text-stone-300">
+                          <span>
+                            {sessionItemCount(lines)} {ar ? "صنف" : "items"}
+                            {s.rounds > 0 ? ` · ${s.rounds} ${ar ? "طلب" : "rounds"}` : ""}
+                          </span>
+                          <span className="font-bold text-amber-300">
+                            {formatMoney(total, "EGP", lang)}
+                          </span>
+                        </div>
+                        {canOrder && (
+                          <div className="mt-1 flex items-center justify-center gap-1 text-xs">
+                            <Button
+                              size="icon"
+                              variant="ghost"
+                              className="h-6 w-6 text-stone-200"
+                              aria-label={ar ? "فرد أقل" : "One guest fewer"}
+                              disabled={s.guests <= 1}
+                              onClick={() => setGuests.mutate({ id: s.id, guests: s.guests - 1 })}
+                            >
+                              <Minus className="h-3 w-3" />
+                            </Button>
+                            <span>
+                              {s.guests} {ar ? "أفراد" : "guests"}
+                            </span>
+                            <Button
+                              size="icon"
+                              variant="ghost"
+                              className="h-6 w-6 text-stone-200"
+                              aria-label={ar ? "فرد زيادة" : "One more guest"}
+                              disabled={s.guests >= 20}
+                              onClick={() => setGuests.mutate({ id: s.id, guests: s.guests + 1 })}
+                            >
+                              <Plus className="h-3 w-3" />
+                            </Button>
+                          </div>
                         )}
-                      </div>
+                        {canOrder && (
+                          <div className="mt-auto grid grid-cols-2 gap-1.5 pt-2">
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              icon={UtensilsCrossed}
+                              onClick={() =>
+                                void navigate({ to: "/pos", search: { table: label } as never })
+                              }
+                            >
+                              {ar ? "طلب" : "Order"}
+                            </Button>
+                            <Button
+                              size="sm"
+                              icon={Receipt}
+                              disabled={lines.length === 0}
+                              onClick={() =>
+                                void navigate({
+                                  to: "/pos",
+                                  search: { table: label, checkout: 1 } as never,
+                                })
+                              }
+                            >
+                              {ar ? "الحساب" : "Bill"}
+                            </Button>
+                            {lines.length === 0 && (
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                className="col-span-2 h-7 text-xs text-stone-300"
+                                onClick={() => cancelTable.mutate(s)}
+                              >
+                                {ar ? "قفل الترابيزة (مطلبوش)" : "Close (no order)"}
+                              </Button>
+                            )}
+                          </div>
+                        )}
+                      </>
+                    ) : (
+                      canOrder && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="mt-auto border-stone-600 bg-transparent text-stone-100 hover:bg-stone-700"
+                          onClick={() => openTable.mutate(label)}
+                          disabled={openTable.isPending}
+                        >
+                          {ar ? "افتح الترابيزة" : "Seat guests"}
+                        </Button>
+                      )
                     )}
-                  </>
-                ) : (
-                  canOrder && (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="mt-auto border-stone-600 bg-transparent text-stone-100 hover:bg-stone-700"
-                      onClick={() => openTable.mutate(label)}
-                      disabled={openTable.isPending}
-                    >
-                      {ar ? "افتح الترابيزة" : "Seat guests"}
-                    </Button>
-                  )
-                )}
-              </div>
-            );
-          })}
+                  </div>
+                );
+              })}
+          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 }
