@@ -34,6 +34,8 @@ import { useI18n } from "@/lib/i18n";
 import { isQrMenuCandidate, normalizeName, sellableAtCashier } from "@/lib/menu-names";
 import { useProductImageUrls } from "@/lib/product-images";
 import { ProductStudioDialog, type StudioProduct } from "@/components/menu/ProductStudioDialog";
+import { fromStockUnit, unitLabel } from "@/modules/supply/units";
+import { downloadRecipesSheet } from "@/lib/stock-excel";
 
 export const Route = createFileRoute("/_authenticated/menu-studio")({
   head: () => ({
@@ -69,6 +71,9 @@ function MenuPage() {
   const [sizeForm, setSizeForm] = useState({ name: "", name_ar: "", price_delta: "" });
   const [productToDelete, setProductToDelete] = useState<{ id: string; name: string } | null>(null);
   const [productQuery, setProductQuery] = useState("");
+  // Clicking a count card shows only the products it counts, so gaps are fixed from one list.
+  const [gapFilter, setGapFilter] = useState<"all" | "noRecipe" | "noPrice" | "qr">("all");
+  const [zeroCostOpen, setZeroCostOpen] = useState(false);
 
   const products = useQuery({
     queryKey: ["products"],
@@ -225,6 +230,67 @@ function MenuPage() {
     onError: (error) => toast.error(friendlyError(error, lang)),
   });
 
+  // Raw materials still priced at zero make recipe costs and margins look better than they are.
+  const zeroCostItems = useQuery({
+    queryKey: ["inventory-items", "zero-cost"],
+    enabled: canEdit,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("inventory_items")
+        .select("id, name, name_ar, unit, cost_per_unit")
+        .eq("is_active", true)
+        .order("name");
+      if (error) throw error;
+      return (data ?? []).filter((row) => Number(row.cost_per_unit ?? 0) <= 0);
+    },
+  });
+
+  const matchesGap = (p: { id: string; base_price: number | string; name: string; name_ar: string | null; track_stock?: boolean | null }) =>
+    gapFilter === "noRecipe"
+      ? !hasRecipe(p.id)
+      : gapFilter === "noPrice"
+        ? Number(p.base_price) <= 0
+        : gapFilter === "qr"
+          ? onQrMenu(p)
+          : true;
+
+  const [exporting, setExporting] = useState(false);
+  /** Every recipe in one Excel sheet: product, category, price, material, quantity, unit (and cost when allowed). */
+  const exportRecipes = async () => {
+    setExporting(true);
+    try {
+      const [r, inv] = await Promise.all([
+        supabase.from("product_recipes").select("product_id, item_id, quantity, unit, size_id"),
+        supabase.from("inventory_items").select("id, name, name_ar, unit, cost_per_unit"),
+      ]);
+      if (r.error) throw r.error;
+      if (inv.error) throw inv.error;
+      const items = new Map((inv.data ?? []).map((i) => [i.id, i]));
+      const rows = [];
+      for (const product of products.data ?? []) {
+        for (const line of (r.data ?? []).filter((x) => x.product_id === product.id && !x.size_id)) {
+          const item = items.get(line.item_id);
+          const stockUnit = item?.unit ?? "";
+          const unit = line.unit || stockUnit;
+          rows.push({
+            product: product.name_ar || product.name,
+            category: product.categories ? product.categories.name_ar || product.categories.name : "",
+            price: Number(product.base_price),
+            material: item ? item.name_ar || item.name : "—",
+            qty: Math.round(fromStockUnit(Number(line.quantity), unit, stockUnit) * 1000) / 1000,
+            unit: unitLabel(unit),
+            cost: canViewCost ? Math.round(Number(line.quantity) * Number(item?.cost_per_unit ?? 0) * 100) / 100 : 0,
+          });
+        }
+      }
+      await downloadRecipesSheet(rows, canViewCost);
+    } catch (error) {
+      toast.error(friendlyError(error, lang));
+    } finally {
+      setExporting(false);
+    }
+  };
+
   if (!can("products.view")) return <NoPermission message={t("common.noAccess")} />;
 
   return (
@@ -232,57 +298,106 @@ function MenuPage() {
       <PageHeader
         title={t("menu.title")}
         action={
-          canEdit && (
-            <Button
-              onClick={() => {
-                setStudioProduct(null);
-                setStudioOpen(true);
-              }}
-            >
-              + {t("menu.newProduct")}
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" disabled={exporting} onClick={() => void exportRecipes()}>
+              {tr("تصدير الوصفات Excel", "Export recipes (Excel)")}
             </Button>
-          )
+            {canEdit && (
+              <Button
+                onClick={() => {
+                  setStudioProduct(null);
+                  setStudioOpen(true);
+                }}
+              >
+                + {t("menu.newProduct")}
+              </Button>
+            )}
+          </div>
         }
       />
 
       <div className="mt-4 space-y-4">
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
           {[
             {
+              filter: "all" as const,
               icon: "📦",
               label: tr("إجمالي الأصناف النشطة", "Active products"),
               value: (products.data ?? []).length,
               tone: "text-foreground",
             },
             {
+              filter: "noRecipe" as const,
               icon: "⚠️",
               label: tr("أصناف بحاجة لوصفة", "Products needing a recipe"),
               value: (products.data ?? []).filter((p) => !hasRecipe(p.id)).length,
               tone: "text-rose-600 dark:text-rose-400",
             },
             {
+              filter: "noPrice" as const,
               icon: "💲",
               label: tr("أصناف ناقصة سعر", "Products without a price"),
               value: (products.data ?? []).filter((p) => Number(p.base_price) <= 0).length,
               tone: "text-amber-600 dark:text-amber-400",
             },
             {
+              filter: "qr" as const,
               icon: "🌐",
               label: tr("المعروض في منيو الـ QR", "Visible on QR menu"),
               value: (products.data ?? []).filter(onQrMenu).length,
               tone: "text-emerald-600 dark:text-emerald-400",
             },
           ].map((metric) => (
-            <div key={metric.label} className="card-surface rounded-xl border border-border bg-card p-4">
+            <button
+              type="button"
+              key={metric.label}
+              aria-pressed={gapFilter === metric.filter}
+              onClick={() => setGapFilter((cur) => (cur === metric.filter ? "all" : metric.filter))}
+              className={`card-surface rounded-xl border bg-card p-4 text-start transition-colors hover:border-primary/60 ${
+                gapFilter === metric.filter && metric.filter !== "all" ? "border-primary ring-2 ring-primary/30" : "border-border"
+              }`}
+            >
               <p className="text-sm text-muted-foreground">
                 {metric.icon} {metric.label}
               </p>
               <p className={`mt-1 text-2xl font-bold tabular-nums ${metric.tone}`}>
                 {metric.value}
               </p>
-            </div>
+              {metric.filter !== "all" && (
+                <p className="mt-1 text-[11px] text-muted-foreground">
+                  {gapFilter === metric.filter ? tr("اضغط لعرض الكل", "Tap to show all") : tr("اضغط لعرضهم بس", "Tap to list them")}
+                </p>
+              )}
+            </button>
           ))}
+          {canEdit && (
+            <button
+              type="button"
+              onClick={() => setZeroCostOpen(true)}
+              className="card-surface rounded-xl border border-border bg-card p-4 text-start transition-colors hover:border-primary/60"
+            >
+              <p className="text-sm text-muted-foreground">🧪 {tr("خامات تكلفتها صفر", "Materials costing 0")}</p>
+              <p className="mt-1 text-2xl font-bold tabular-nums text-amber-600 dark:text-amber-400">
+                {zeroCostItems.data?.length ?? "…"}
+              </p>
+              <p className="mt-1 text-[11px] text-muted-foreground">{tr("اضغط واكتب أسعارها", "Tap to price them")}</p>
+            </button>
+          )}
         </div>
+        {gapFilter !== "all" && (
+          <div className="flex flex-wrap items-center gap-2 rounded-lg border border-primary/30 bg-primary/5 px-3 py-2 text-sm">
+            <span>
+              {gapFilter === "noRecipe"
+                ? tr("بتشوف الأصناف اللي من غير وصفة بس. اضغط \"بلا وصفة ❌\" جنب أي صنف وضيف خاماته.", "Showing products without a recipe. Tap \"No recipe\" to add one.")
+                : gapFilter === "noPrice"
+                  ? tr("بتشوف الأصناف اللي من غير سعر بس. اكتب السعر في الخانة واضغط Enter.", "Showing products without a price. Type the price and press Enter.")
+                  : tr("بتشوف الأصناف اللي ظاهرة في منيو الـ QR بس.", "Showing products on the QR menu.")}
+            </span>
+            <Button size="sm" variant="ghost" onClick={() => setGapFilter("all")}>
+              {tr("عرض الكل", "Show all")}
+            </Button>
+          </div>
+        )}
 
         {(products.data ?? []).length > 0 && (
           <div className="relative max-w-sm">
@@ -318,7 +433,7 @@ function MenuPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {products.data.filter((product) => productMatches(product, productQuery)).map((product) => (
+                {products.data.filter((product) => productMatches(product, productQuery) && matchesGap(product)).map((product) => (
                   <TableRow key={product.id}>
                     <TableCell>
                       <ImageThumb src={imageOf(product.image_url)} alt={label(product)} />
@@ -477,6 +592,13 @@ function MenuPage() {
         currency={me?.company?.currency ?? "EGP"}
       />
 
+      <ZeroCostMaterialsDialog
+        open={zeroCostOpen}
+        onOpenChange={setZeroCostOpen}
+        items={zeroCostItems.data ?? []}
+        ar={lang === "ar"}
+      />
+
       <Dialog open={sizeProduct !== null} onOpenChange={(open) => !open && setSizeProduct(null)}>
         <DialogContent>
           <DialogHeader>
@@ -620,5 +742,94 @@ function InlinePrice({
       aria-label={ar ? `سعر ${label}` : `Price of ${label}`}
       className="h-8 w-24 tabular-nums"
     />
+  );
+}
+
+/**
+ * Raw materials still at cost 0, priced inline. The owner types the price of a kilo / litre / piece
+ * (how materials are bought) and it is stored per gram / ml / piece: 350 per kg → 0.35 per g.
+ */
+function ZeroCostMaterialsDialog({
+  open,
+  onOpenChange,
+  items,
+  ar,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  items: Array<{ id: string; name: string; name_ar: string | null; unit: string }>;
+  ar: boolean;
+}) {
+  const queryClient = useQueryClient();
+  const [prices, setPrices] = useState<Record<string, string>>({});
+  const tr = (a: string, e: string) => (ar ? a : e);
+  const bulkUnit = (unit: string) => (unit === "g" ? "kg" : unit === "ml" ? "l" : unit);
+  const factor = (unit: string) => (unit === "g" || unit === "ml" ? 1000 : 1);
+  const filled = items.filter((i) => Number(prices[i.id]) > 0);
+  const save = useMutation({
+    mutationFn: async () => {
+      for (const item of filled) {
+        const cost = Math.round((Number(prices[item.id]) / factor(item.unit)) * 1_000_000) / 1_000_000;
+        const { error } = await supabase.from("inventory_items").update({ cost_per_unit: cost }).eq("id", item.id);
+        if (error) throw error;
+      }
+      return filled.length;
+    },
+    onSuccess: (count) => {
+      toast.success(tr(`اتحفظت أسعار ${count} خامة. تكلفة الأصناف اتحدثت.`, `Saved ${count} material costs.`));
+      setPrices({});
+      for (const key of ["inventory-items", "product-costs", "studio-inventory", "recipe-matrix-base", "recipe-costs"]) {
+        queryClient.invalidateQueries({ queryKey: [key] });
+      }
+      onOpenChange(false);
+    },
+    onError: (error) => toast.error(friendlyError(error, ar ? "ar" : "en")),
+  });
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-h-[90vh] max-w-lg overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>{tr("خامات تكلفتها صفر", "Materials costing 0")}</DialogTitle>
+        </DialogHeader>
+        <p className="text-sm text-muted-foreground">
+          {tr(
+            "اكتب سعر الكيلو أو اللتر أو القطعة زي ما بتشتريه. مثال: بن 1 كجم بـ 900 ج، اكتب 900.",
+            "Type the price per kilo, litre or piece as you buy it. Example: coffee 900 per kg.",
+          )}
+        </p>
+        {items.length === 0 ? (
+          <EmptyState message={tr("مفيش خامات تكلفتها صفر 👌", "No materials at zero cost 👌")} />
+        ) : (
+          <div className="space-y-2">
+            {items.map((item) => (
+              <div key={item.id} className="flex items-center gap-2 rounded-md border border-border p-2">
+                <span className="min-w-0 flex-1 truncate text-sm font-medium">{item.name_ar || item.name}</span>
+                <Input
+                  type="number"
+                  min={0}
+                  step="any"
+                  inputMode="decimal"
+                  className="h-8 w-28 tabular-nums"
+                  value={prices[item.id] ?? ""}
+                  onChange={(e) => setPrices((s) => ({ ...s, [item.id]: e.target.value }))}
+                  aria-label={tr(`سعر ${item.name_ar || item.name}`, `Price of ${item.name}`)}
+                />
+                <span className="w-20 shrink-0 text-xs text-muted-foreground">
+                  {tr("ج لكل", "per")} {unitLabel(bulkUnit(item.unit))}
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+        <DialogFooter>
+          <Button variant="outline" onClick={() => onOpenChange(false)}>
+            {tr("إغلاق", "Close")}
+          </Button>
+          <Button disabled={filled.length === 0 || save.isPending} onClick={() => save.mutate()}>
+            {tr(`حفظ ${filled.length} سعر`, `Save ${filled.length}`)}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

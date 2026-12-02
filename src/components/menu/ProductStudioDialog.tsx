@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, ChevronsUpDown, Plus, Trash2 } from "lucide-react";
+import { Check, ChevronsUpDown, Copy, Plus, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
@@ -28,7 +28,9 @@ import { supabase } from "@/integrations/supabase/client";
 import { formatMoney, friendlyError } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
 import { duplicateProduct } from "@/lib/menu-names";
-import { MAX_PRODUCT_IMAGE_BYTES, uploadProductImage } from "@/lib/product-images";
+import { MAX_PRODUCT_IMAGE_BYTES, uploadProductImage, useProductImageUrls } from "@/lib/product-images";
+import { displayQty, entryUnits, lineStockQty, packUnitCost, storedRecipeLines } from "@/lib/recipe-units";
+import { unitLabel } from "@/modules/supply/units";
 
 export type StudioProduct = {
   id: string;
@@ -49,7 +51,10 @@ type InventoryItem = Named & {
   cost_per_unit: number | string | null;
 };
 
-type RecipeRow = { key: string; item_id: string; quantity: string };
+/** One recipe line as typed: `quantity` is in `unit`, which may differ from the item's stock unit (kg vs g). */
+type RecipeRow = { key: string; item_id: string; quantity: string; unit: string };
+/** Size-specific lines come from the recipe matrix; the studio keeps them untouched on save. */
+type SizeLine = { size_id: string; item_id: string; quantity: number; unit: string | null };
 
 type StudioOption = {
   key: string;
@@ -72,7 +77,7 @@ type StudioGroup = {
 };
 
 const uid = () => Math.random().toString(36).slice(2);
-const newRecipeRow = (): RecipeRow => ({ key: uid(), item_id: "", quantity: "" });
+const newRecipeRow = (): RecipeRow => ({ key: uid(), item_id: "", quantity: "", unit: "" });
 const newOption = (): StudioOption => ({
   key: uid(),
   name: "",
@@ -90,6 +95,7 @@ function RawMaterialCombobox({
   lang,
   currency,
   emptyLabel,
+  onCreate,
 }: {
   items: InventoryItem[];
   value: string;
@@ -98,8 +104,11 @@ function RawMaterialCombobox({
   lang: "en" | "ar";
   currency: string;
   emptyLabel: string;
+  /** Offers "+ new raw material" with the typed name when the search finds nothing that fits. */
+  onCreate?: (name: string) => void;
 }) {
   const [open, setOpen] = useState(false);
+  const [search, setSearch] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
   const selected = items.find((item) => item.id === value);
   const itemLabel = (item: InventoryItem) =>
@@ -135,6 +144,8 @@ function RawMaterialCombobox({
         <Command>
           <CommandInput
             ref={inputRef}
+            value={search}
+            onValueChange={setSearch}
             placeholder={lang === "ar" ? "بحث عن خامة..." : "Search raw materials..."}
           />
           <CommandList>
@@ -171,6 +182,25 @@ function RawMaterialCombobox({
                 </CommandItem>
               ))}
             </CommandGroup>
+            {onCreate && (
+              <CommandGroup>
+                <CommandItem
+                  value={`__create__ ${search}`}
+                  className="text-primary"
+                  onSelect={() => {
+                    setOpen(false);
+                    onCreate(search.trim());
+                    setSearch("");
+                  }}
+                >
+                  <Plus className="size-4" />
+                  <span className="text-start">
+                    {lang === "ar" ? "+ خامة جديدة" : "+ New raw material"}
+                    {search.trim() ? `: ${search.trim()}` : ""}
+                  </span>
+                </CommandItem>
+              </CommandGroup>
+            )}
           </CommandList>
         </Command>
       </PopoverContent>
@@ -178,10 +208,152 @@ function RawMaterialCombobox({
   );
 }
 
+/**
+ * Adds a raw material without leaving the product screen. The cost can be typed per unit,
+ * or worked out from a pack: 1000 g bought for 350 → 0.35 per g.
+ */
+function QuickMaterialDialog({
+  name: initialName,
+  onClose,
+  onCreated,
+  lang,
+}: {
+  name: string | null;
+  onClose: () => void;
+  onCreated: (item: { id: string; unit: string }) => void;
+  lang: "en" | "ar";
+}) {
+  const queryClient = useQueryClient();
+  const tr = (ar: string, en: string) => (lang === "ar" ? ar : en);
+  const [name, setName] = useState("");
+  const [unit, setUnit] = useState("g");
+  const [packSize, setPackSize] = useState("");
+  const [packPrice, setPackPrice] = useState("");
+  useEffect(() => {
+    if (initialName === null) return;
+    setName(initialName);
+    setUnit("g");
+    setPackSize("");
+    setPackPrice("");
+  }, [initialName]);
+  const packUnit = unit === "g" ? "kg" : unit === "ml" ? "l" : unit;
+  // The pack size is typed in kilos / litres for weight and volume, which is how materials are bought.
+  const packInStock = unit === "pcs" ? Number(packSize) : Number(packSize) * 1000;
+  const cost = packUnitCost(packPrice, packInStock);
+  const create = useMutation({
+    mutationFn: async () => {
+      if (!name.trim()) throw new Error(tr("اكتب اسم الخامة.", "Type the material name."));
+      const { data, error } = await supabase.rpc("create_inventory_item", {
+        _name: name.trim(),
+        _name_ar: name.trim(),
+        _unit: unit,
+        _cost_per_unit: cost,
+        _min_qty: 0,
+        _opening_qty: 0,
+      });
+      if (error) throw error;
+      return String(data);
+    },
+    onSuccess: async (id) => {
+      toast.success(tr(`اتضافت "${name.trim()}" للمخزن.`, `"${name.trim()}" added to stock.`));
+      await Promise.all(
+        ["studio-inventory", "inventory-items", "recipe-matrix-base"].map((key) =>
+          queryClient.invalidateQueries({ queryKey: [key] }),
+        ),
+      );
+      onCreated({ id, unit });
+    },
+    onError: (error) => toast.error(friendlyError(error, lang)),
+  });
+  return (
+    <Dialog open={initialName !== null} onOpenChange={(v) => !v && onClose()}>
+      <DialogContent className="max-w-md">
+        <DialogHeader>
+          <DialogTitle>{tr("خامة جديدة", "New raw material")}</DialogTitle>
+          <DialogDescription>
+            {tr(
+              "بتتضاف للمخزن برصيد صفر، وتقدر تدخل كميتها بعدين من \"الكمية الابتدائية\".",
+              "It is added to stock at zero; enter its quantity later from \"Opening quantity\".",
+            )}
+          </DialogDescription>
+        </DialogHeader>
+        <div className="space-y-3">
+          <div>
+            <Label>{tr("اسم الخامة", "Name")}</Label>
+            <Input className="mt-1" value={name} onChange={(e) => setName(e.target.value)} autoFocus />
+          </div>
+          <div>
+            <Label>{tr("بتتقاس بـ", "Measured in")}</Label>
+            <div className="mt-1 grid grid-cols-3 gap-2">
+              {[
+                { u: "g", l: tr("وزن (جم/كجم)", "Weight") },
+                { u: "ml", l: tr("سايل (مل/لتر)", "Liquid") },
+                { u: "pcs", l: tr("بالقطعة", "Pieces") },
+              ].map((o) => (
+                <Button
+                  key={o.u}
+                  type="button"
+                  variant={unit === o.u ? "default" : "outline"}
+                  onClick={() => setUnit(o.u)}
+                >
+                  {o.l}
+                </Button>
+              ))}
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <div>
+              <Label>
+                {tr("اشتريت كام", "Pack size")} ({unitLabel(packUnit)})
+              </Label>
+              <Input
+                className="mt-1 tabular-nums"
+                inputMode="decimal"
+                value={packSize}
+                placeholder="1"
+                onChange={(e) => setPackSize(e.target.value)}
+              />
+            </div>
+            <div>
+              <Label>{tr("دفعت كام (ج)", "Paid")}</Label>
+              <Input
+                className="mt-1 tabular-nums"
+                inputMode="decimal"
+                value={packPrice}
+                placeholder="350"
+                onChange={(e) => setPackPrice(e.target.value)}
+              />
+            </div>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            {cost > 0
+              ? tr(
+                  `تكلفة ${unitLabel(unit)} الواحد = ${cost} ج`,
+                  `Cost per ${unit} = ${cost}`,
+                )
+              : tr(
+                  "مثال: 1 كجم بـ 350 ج يعني الجرام بـ 0.35. لو مش عارف السعر سيبه فاضي وهيظهر في قائمة \"تكلفتها صفر\".",
+                  "Example: 1 kg for 350 means 0.35 per g. Leave empty if unknown.",
+                )}
+          </p>
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>
+            {tr("إلغاء", "Cancel")}
+          </Button>
+          <Button onClick={() => create.mutate()} disabled={create.isPending || !name.trim()}>
+            {tr("إضافة الخامة", "Add material")}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 export function ProductStudioDialog({
   open,
   onOpenChange,
-  product,
+  product: productProp,
   companyId,
   currency,
   onSaved,
@@ -212,6 +384,13 @@ export function ProductStudioDialog({
   const [rows, setRows] = useState<RecipeRow[]>([newRecipeRow()]);
   const [groups, setGroups] = useState<StudioGroup[]>([]);
   const [addGroupOpen, setAddGroupOpen] = useState(false);
+  // "Save & add next" clears the form for a brand-new product without closing the window.
+  const [fresh, setFresh] = useState(0);
+  const product = fresh > 0 ? null : productProp;
+  const [sizeLines, setSizeLines] = useState<SizeLine[]>([]);
+  const [newMaterial, setNewMaterial] = useState<{ name: string; rowKey: string } | null>(null);
+  const [copyOpen, setCopyOpen] = useState(false);
+  const addAnother = useRef(false);
   const quantityRefs = useRef<Record<string, HTMLInputElement | null>>({});
 
   const categories = useQuery({
@@ -264,7 +443,7 @@ export function ProductStudioDialog({
     queryFn: async () => {
       const { data, error } = await supabase
         .from("product_recipes")
-        .select("item_id, quantity")
+        .select("item_id, quantity, unit, size_id")
         .eq("product_id", product!.id);
       if (error) throw error;
       return data ?? [];
@@ -283,6 +462,54 @@ export function ProductStudioDialog({
       return (data ?? []).map((row) => row.group_id);
     },
   });
+
+  // Products that already have a recipe, for "copy a recipe from another product".
+  const recipeSources = useQuery({
+    queryKey: ["studio-recipe-sources"],
+    enabled: copyOpen,
+    queryFn: async () => {
+      const [p, r] = await Promise.all([
+        supabase.from("products").select("id, name, name_ar").eq("is_active", true).order("name"),
+        supabase.from("product_recipes").select("product_id"),
+      ]);
+      if (p.error) throw p.error;
+      if (r.error) throw r.error;
+      const has = new Set((r.data ?? []).map((row) => row.product_id));
+      return (p.data ?? []).filter((row) => has.has(row.id));
+    },
+  });
+
+  const currentImageUrls = useProductImageUrls(imageFile ? [] : [imagePath]);
+  const currentImage = imagePath ? (currentImageUrls.data?.get(imagePath) ?? null) : null;
+
+  /** Adds the other product's base recipe under the lines already typed (empty lines are replaced). */
+  const copyRecipeFrom = async (sourceId: string, sourceName: string) => {
+    const { data, error } = await supabase
+      .from("product_recipes")
+      .select("item_id, quantity, unit, size_id")
+      .eq("product_id", sourceId);
+    if (error) {
+      toast.error(friendlyError(error, lang));
+      return;
+    }
+    const copied = (data ?? [])
+      .filter((row) => !row.size_id)
+      .map((row) => {
+        const stockUnit = unitOf(row.item_id);
+        const unit = row.unit && entryUnits(stockUnit).includes(row.unit) ? row.unit : stockUnit;
+        return { key: uid(), item_id: row.item_id, unit, quantity: displayQty(Number(row.quantity), unit, stockUnit) };
+      });
+    setRows((prev) => {
+      const next = [...prev.filter((row) => row.item_id), ...copied];
+      return next.length > 0 ? next : [newRecipeRow()];
+    });
+    toast.success(
+      tr(
+        `اتنسخت ${copied.length} خامة من "${sourceName}". عدّل اللي محتاجه.`,
+        `Copied ${copied.length} ingredients from "${sourceName}". Adjust as needed.`,
+      ),
+    );
+  };
 
   const libraryGroup = (groupId: string) => (library.data ?? []).find((g) => g.id === groupId);
 
@@ -323,6 +550,10 @@ export function ProductStudioDialog({
     (!product?.id || (!productRecipe.isFetching && !productGroups.isFetching));
 
   useEffect(() => {
+    if (!open) setFresh(0);
+  }, [open]);
+
+  useEffect(() => {
     if (!open) return;
     setName(product?.name ?? "");
     setNameAr(product?.name_ar ?? "");
@@ -334,7 +565,11 @@ export function ProductStudioDialog({
     setImagePreview(null);
     setImagePath(product?.image_url ?? null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, product?.id]);
+  }, [open, product?.id, fresh]);
+
+  const itemOf = (itemId: string) => (items.data ?? []).find((row) => row.id === itemId);
+  const unitCost = (itemId: string) => Number(itemOf(itemId)?.cost_per_unit ?? 0);
+  const unitOf = (itemId: string) => itemOf(itemId)?.unit ?? "";
 
   // Hydrate recipe/add-on drafts exactly once per open session, so background
   // refetches (e.g. returning to the browser tab) never overwrite unsaved edits.
@@ -345,32 +580,50 @@ export function ProductStudioDialog({
 
   useEffect(() => {
     if (!ready) return;
-    const key = product?.id ?? "__new__";
+    const key = product?.id ?? `__new__${fresh}`;
     if (hydratedKey.current === key) return;
     hydratedKey.current = key;
-    const recipeRows = (productRecipe.data ?? []).map((row) => ({
-      key: uid(),
-      item_id: row.item_id,
-      quantity: String(Number(row.quantity)),
-    }));
+    const recipe = product?.id ? (productRecipe.data ?? []) : [];
+    const recipeRows = recipe
+      .filter((row) => !row.size_id)
+      .map((row) => {
+        const stockUnit = unitOf(row.item_id);
+        const unit = row.unit && entryUnits(stockUnit).includes(row.unit) ? row.unit : stockUnit;
+        return {
+          key: uid(),
+          item_id: row.item_id,
+          unit,
+          quantity: displayQty(Number(row.quantity), unit, stockUnit),
+        };
+      });
+    setSizeLines(
+      recipe
+        .filter((row) => row.size_id)
+        .map((row) => ({
+          size_id: String(row.size_id),
+          item_id: row.item_id,
+          quantity: Number(row.quantity),
+          unit: row.unit,
+        })),
+    );
     setRows(recipeRows.length > 0 ? recipeRows : [newRecipeRow()]);
-    const linked = (productGroups.data ?? [])
+    const linked = (product?.id ? (productGroups.data ?? []) : [])
       .map((id) => groupFromLibrary(id))
       .filter((group): group is StudioGroup => group !== null);
     setGroups(linked);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, product?.id, productRecipe.data, productGroups.data, library.data]);
+  }, [ready, product?.id, fresh, productRecipe.data, productGroups.data, library.data]);
 
-  const itemOf = (itemId: string) => (items.data ?? []).find((row) => row.id === itemId);
-  const unitCost = (itemId: string) => Number(itemOf(itemId)?.cost_per_unit ?? 0);
-  const unitOf = (itemId: string) => itemOf(itemId)?.unit ?? "";
   const lineCost = (itemId: string, quantity: string) => {
     const qty = Number(quantity);
     return Number.isFinite(qty) ? qty * unitCost(itemId) : 0;
   };
+  /** Recipe line cost: the typed quantity is first converted to the stock unit (0.25 l → 250 ml). */
+  const rowCost = (row: RecipeRow) =>
+    lineStockQty(row.quantity, row.unit, unitOf(row.item_id)) * unitCost(row.item_id);
 
   const recipeCost = useMemo(
-    () => rows.reduce((sum, row) => sum + lineCost(row.item_id, row.quantity), 0),
+    () => rows.reduce((sum, row) => sum + rowCost(row), 0),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [rows, items.data],
   );
@@ -457,6 +710,7 @@ export function ProductStudioDialog({
       let storedImage = imagePath;
       if (imageFile) storedImage = await uploadProductImage(imageFile, companyId);
 
+      const recipeLines = storedRecipeLines(rows, unitOf);
       const payload = {
         ...(product?.id ? { id: product.id } : {}),
         name: name.trim() || nameAr.trim(),
@@ -465,9 +719,7 @@ export function ProductStudioDialog({
         ...(newCategory ? { new_category: newCategory, new_category_ar: newCategory } : {}),
         base_price: Number(price || 0),
         image_url: storedImage,
-        recipe: rows
-          .filter((row) => row.item_id && Number(row.quantity) > 0)
-          .map((row) => ({ item_id: row.item_id, quantity: Number(row.quantity) })),
+        recipe: recipeLines.map((line) => ({ item_id: line.item_id, quantity: line.quantity })),
         modifier_groups: groups.map((group) => ({
           ...(group.id ? { id: group.id } : {}),
           name: group.name.trim() || group.name_ar.trim(),
@@ -487,8 +739,21 @@ export function ProductStudioDialog({
         })),
       };
 
-      const { error } = await supabase.rpc("save_product_studio", { _payload: payload });
+      const { data, error } = await supabase.rpc("save_product_studio", { _payload: payload });
       if (error) throw error;
+      // The studio RPC stores quantities only; the matrix RPC keeps the unit each line was typed in
+      // (so 0.25 l reads back as 0.25 l) and the size-specific lines the studio does not show.
+      const productId = (data as { product_id?: string } | null)?.product_id ?? product?.id;
+      if (productId && (recipeLines.length > 0 || sizeLines.length > 0)) {
+        const { error: unitError } = await supabase.rpc("save_recipe_matrix", {
+          _product_id: productId,
+          _lines: [
+            ...recipeLines.map((line) => ({ ...line, size_id: null })),
+            ...sizeLines,
+          ],
+        });
+        if (unitError) throw unitError;
+      }
     },
     onSuccess: async () => {
       toast.success(
@@ -516,9 +781,17 @@ export function ProductStudioDialog({
           "recipes",
           "modifier-recipes",
           "public-menu",
+          "recipe-matrix",
+          "recipe-matrix-base",
+          "recipe-costs",
         ].map((key) => queryClient.invalidateQueries({ queryKey: [key] })),
       );
       onSaved?.();
+      if (addAnother.current) {
+        addAnother.current = false;
+        setFresh((n) => n + 1);
+        return;
+      }
       onOpenChange(false);
     },
     onError: (error) => toast.error(friendlyError(error, lang)),
@@ -634,8 +907,8 @@ export function ProductStudioDialog({
                 <Label>{tr("صورة المنتج", "Product image")}</Label>
                 <div className="mt-1 flex items-center gap-3">
                   <div className="size-14 shrink-0 overflow-hidden rounded-lg border border-border bg-muted">
-                    {imagePreview ? (
-                      <img src={imagePreview} alt="" className="size-full object-cover" />
+                    {imagePreview || currentImage ? (
+                      <img src={imagePreview || currentImage || ""} alt="" className="size-full object-cover" />
                     ) : null}
                   </div>
                   <Input
@@ -677,11 +950,12 @@ export function ProductStudioDialog({
                     <RawMaterialCombobox
                       items={items.data ?? []}
                       value={row.item_id}
-                      onValueChange={(next) => patchRow(row.key, { item_id: next })}
+                      onValueChange={(next) => patchRow(row.key, { item_id: next, unit: unitOf(next) })}
                       onSelected={() => quantityRefs.current[`recipe-${row.key}`]?.focus()}
                       lang={lang}
                       currency={currency}
                       emptyLabel={tr("اختر خامة", "Select material")}
+                      onCreate={(typed) => setNewMaterial({ name: typed, rowKey: row.key })}
                     />
                   </div>
                   <div>
@@ -702,17 +976,40 @@ export function ProductStudioDialog({
                           }
                         }}
                       />
-                      {row.item_id && (
-                        <Badge variant="outline" className="shrink-0">
-                          {unitOf(row.item_id)}
-                        </Badge>
-                      )}
+                      {row.item_id &&
+                        (entryUnits(unitOf(row.item_id)).length > 1 ? (
+                          <select
+                            aria-label={tr("وحدة الكمية", "Quantity unit")}
+                            className="h-9 shrink-0 rounded-md border border-input bg-background px-1 text-xs"
+                            value={row.unit || unitOf(row.item_id)}
+                            onChange={(event) => {
+                              // Keep the same real amount when switching: 250 g ↔ 0.25 kg.
+                              const stockUnit = unitOf(row.item_id);
+                              const stockQty = lineStockQty(row.quantity, row.unit, stockUnit);
+                              const unit = event.target.value;
+                              patchRow(row.key, {
+                                unit,
+                                quantity: stockQty > 0 ? displayQty(stockQty, unit, stockUnit) : row.quantity,
+                              });
+                            }}
+                          >
+                            {entryUnits(unitOf(row.item_id)).map((u) => (
+                              <option key={u} value={u}>
+                                {unitLabel(u)}
+                              </option>
+                            ))}
+                          </select>
+                        ) : (
+                          <Badge variant="outline" className="shrink-0">
+                            {unitLabel(unitOf(row.item_id))}
+                          </Badge>
+                        ))}
                     </div>
                   </div>
                   <div>
                     <Label className="text-xs">{tr("تكلفة الخامة", "Cost")}</Label>
                     <div className="mt-1 rounded-md border border-border bg-muted px-3 py-2 text-sm tabular-nums">
-                      {formatMoney(lineCost(row.item_id, row.quantity), currency, lang)}
+                      {formatMoney(rowCost(row), currency, lang)}
                     </div>
                   </div>
                   <Button
@@ -728,10 +1025,52 @@ export function ProductStudioDialog({
               ))}
             </div>
 
-            <Button size="sm" variant="outline" onClick={addRow}>
-              <Plus className="me-1 size-4" />
-              {tr("إضافة مكوّن آخر", "Add ingredient")}
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              <Button size="sm" variant="outline" onClick={addRow}>
+                <Plus className="me-1 size-4" />
+                {tr("إضافة مكوّن آخر", "Add ingredient")}
+              </Button>
+              <Popover open={copyOpen} onOpenChange={setCopyOpen}>
+                <PopoverTrigger asChild>
+                  <Button size="sm" variant="outline">
+                    <Copy className="me-1 size-4" />
+                    {tr("انسخ وصفة من منتج تاني", "Copy a recipe from another product")}
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent className="w-[20rem] p-0" align="start">
+                  <Command>
+                    <CommandInput placeholder={tr("ابحث عن منتج له وصفة…", "Search a product with a recipe…")} />
+                    <CommandList>
+                      <CommandEmpty>{tr("لا نتائج.", "No results.")}</CommandEmpty>
+                      <CommandGroup>
+                        {(recipeSources.data ?? [])
+                          .filter((p) => p.id !== product?.id)
+                          .map((p) => (
+                            <CommandItem
+                              key={p.id}
+                              value={`${p.name} ${p.name_ar ?? ""}`}
+                              onSelect={() => {
+                                setCopyOpen(false);
+                                void copyRecipeFrom(p.id, label(p));
+                              }}
+                            >
+                              <span className="text-start">{label(p)}</span>
+                            </CommandItem>
+                          ))}
+                      </CommandGroup>
+                    </CommandList>
+                  </Command>
+                </PopoverContent>
+              </Popover>
+            </div>
+            {sizeLines.length > 0 && (
+              <p className="text-xs text-muted-foreground">
+                {tr(
+                  `فيه ${sizeLines.length} سطر وصفة خاص بالأحجام محفوظين زي ما هما. تعدّلهم من صفحة "الوصفات".`,
+                  `${sizeLines.length} size-specific recipe lines are kept as they are. Edit them on the Recipes page.`,
+                )}
+              </p>
+            )}
             {product?.track_stock !== false &&
               !rows.some((row) => row.item_id && Number(row.quantity) > 0) && (
                 <p
@@ -1011,10 +1350,31 @@ export function ProductStudioDialog({
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             {tr("إلغاء", "Cancel")}
           </Button>
+          <Button
+            variant="secondary"
+            onClick={() => {
+              addAnother.current = true;
+              save.mutate();
+            }}
+            disabled={save.isPending}
+          >
+            {tr("احفظ وضيف التالي", "Save & add next")}
+          </Button>
           <Button onClick={() => save.mutate()} disabled={save.isPending}>
             {tr("حفظ المنتج بالكامل ومكوناته", "Save product with recipe & add-ons")}
           </Button>
         </DialogFooter>
+        <QuickMaterialDialog
+          name={newMaterial?.name ?? null}
+          lang={lang}
+          onClose={() => setNewMaterial(null)}
+          onCreated={({ id, unit }) => {
+            if (newMaterial) patchRow(newMaterial.rowKey, { item_id: id, unit });
+            const key = newMaterial?.rowKey;
+            setNewMaterial(null);
+            if (key) window.requestAnimationFrame(() => quantityRefs.current[`recipe-${key}`]?.focus());
+          }}
+        />
       </DialogContent>
     </Dialog>
   );
