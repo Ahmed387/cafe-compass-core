@@ -11,6 +11,9 @@ export function useHubAccess() {
   const access = useMemo(() => routeAccessFor(me?.roleNames), [me?.roleNames]);
   const isSuperAdmin = me?.roleNames.includes("Super Admin") ?? false;
   const isPartner = me?.roleNames.includes("Partner") ?? false;
+  // An account that is only a partner follows the owner's "what partners see" switches,
+  // so a tab shows only when its permission is on (never a page that says "no access").
+  const partnerOnly = isPartner && (me?.roleNames.every((r) => r === "Partner") ?? false);
 
   return useMemo(() => {
     const allowedTab = (hub: Hub) => (tab: HubTab) => {
@@ -18,7 +21,11 @@ export function useHubAccess() {
       if (me.navOverrides[tab.to] === true) return true;
       return (
         personalAccess(me, access, tab.to, hub.path) &&
-        (access.governed || !tab.permission || can(tab.permission) || (tab.anyPermission ?? []).some(can) || (tab.partnerVisible && isPartner)) &&
+        ((access.governed && !partnerOnly) ||
+          !tab.permission ||
+          can(tab.permission) ||
+          (tab.anyPermission ?? []).some(can) ||
+          (tab.partnerVisible && isPartner)) &&
         (!tab.superAdminOnly || isSuperAdmin)
       );
     };
@@ -36,5 +43,5 @@ export function useHubAccess() {
       (hub) => hub.tabs.length > 0,
     );
     return { hubs, ready: Boolean(me) };
-  }, [access, can, isPartner, isSuperAdmin, me]);
+  }, [access, can, isPartner, isSuperAdmin, me, partnerOnly]);
 }

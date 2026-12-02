@@ -45,6 +45,7 @@ import {
 import { SuperAdminManagingCard } from "@/components/partners/SuperAdminManagingCard";
 import { ContributionDialog } from "@/components/partners/ContributionDialog";
 import { PartnerDashboard } from "@/components/partners/PartnerDashboard";
+import { PartnerVisibilityCard } from "@/components/partners/PartnerVisibilityCard";
 import { businessToday } from "@/core/finance/business-dates";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
@@ -274,6 +275,7 @@ function PartnersPage() {
         }
       />
       {isSuper && <SuperAdminManagingCard />}
+      {isSuper && <PartnerVisibilityCard />}
 
       <div className="space-y-4">
       <KpiGrid cols={3} title={lang === "ar" ? "نظرة عامة على الشراكة" : "Partnership overview"}>
