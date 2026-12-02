@@ -100,6 +100,10 @@ function sizeLabel(bytes: number | null) {
 }
 
 /** Super-admin overview of automated backups plus a manual trigger. */
+// Google Drive backups are switched off for now (Ahmed, 2026-12-02): backups
+// stay in Supabase Storage and only the latest good copy is kept.
+const GOOGLE_BACKUPS_ENABLED = false;
+
 export function BackupsPanel() {
   const { lang } = useI18n();
   const ar = lang === "ar";
@@ -144,7 +148,7 @@ export function BackupsPanel() {
 
   const googleAccounts = useQuery({
     queryKey: ["backup-google-accounts"],
-    enabled: isSuperAdmin.data === true,
+    enabled: GOOGLE_BACKUPS_ENABLED && isSuperAdmin.data === true,
     queryFn: async () => {
       const { data, error } = await supabase.rpc("list_backup_google_accounts" as never);
       if (error) throw error;
@@ -338,86 +342,93 @@ export function BackupsPanel() {
         </div>
       </CardHeader>
       <CardContent className="space-y-3">
-        <div className="space-y-2 rounded-md border border-border p-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <div className="text-sm font-medium">
-                {ar ? "حسابات Google للنسخ الاحتياطي" : "Google accounts for backups"}
-              </div>
-              <p className="text-xs text-muted-foreground">
-                {ar
-                  ? "كل ليلة النسخة بتتحفظ على Google Drive بتاع أول حساب فيه مساحة، بالترتيب ده. لو مفيش ولا حساب فيه مساحة، بتتحفظ في Supabase. والنسخ اللي عدى عليها أكتر من 5 أيام بتتمسح لوحدها."
-                  : "Each night the backup goes to the first account below with room. If none has room it is kept in Supabase. Copies older than 5 days are deleted."}
-              </p>
-            </div>
-            <Button
-              size="sm"
-              variant="outline"
-              className="gap-2"
-              disabled={linkGoogle.isPending}
-              onClick={() => linkGoogle.mutate()}
-            >
-              {linkGoogle.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
-              {ar ? "ربط حساب Google" : "Link a Google account"}
-            </Button>
-          </div>
-          {(googleAccounts.data?.length ?? 0) === 0 ? (
-            <p className="text-xs text-muted-foreground">
-              {ar ? "مفيش حساب Google متربط لسه." : "No Google account linked yet."}
-            </p>
-          ) : (
-            <div className="space-y-1">
-              {googleAccounts.data!.map((acc, index, all) => (
-                <div
-                  key={acc.id}
-                  className="flex flex-wrap items-center gap-2 rounded-md bg-muted/30 px-2 py-1.5 text-sm"
-                >
-                  <Badge variant="outline">
-                    {(index + 1).toLocaleString(ar ? "ar-EG" : "en-US")}
-                  </Badge>
-                  <span className="font-mono text-xs">{acc.email}</span>
-                  {acc.last_error && (
-                    <span className="w-full text-xs text-destructive sm:order-last">
-                      {acc.last_error}
-                    </span>
-                  )}
-                  <div className="ms-auto flex items-center gap-1">
-                    <Button
-                      size="icon"
-                      variant="ghost"
-                      className="h-7 w-7"
-                      aria-label={ar ? "لفوق" : "Move up"}
-                      disabled={index === 0 || moveGoogle.isPending}
-                      onClick={() => moveGoogle.mutate({ id: acc.id, direction: -1 })}
-                    >
-                      <ArrowUp className="h-3.5 w-3.5" />
-                    </Button>
-                    <Button
-                      size="icon"
-                      variant="ghost"
-                      className="h-7 w-7"
-                      aria-label={ar ? "لتحت" : "Move down"}
-                      disabled={index === all.length - 1 || moveGoogle.isPending}
-                      onClick={() => moveGoogle.mutate({ id: acc.id, direction: 1 })}
-                    >
-                      <ArrowDown className="h-3.5 w-3.5" />
-                    </Button>
-                    <Button
-                      size="icon"
-                      variant="ghost"
-                      className="h-7 w-7 text-destructive"
-                      aria-label={ar ? "شيل الحساب" : "Remove account"}
-                      disabled={unlinkGoogle.isPending}
-                      onClick={() => unlinkGoogle.mutate(acc.id)}
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </Button>
-                  </div>
+        <p className="text-xs text-muted-foreground">
+          {ar
+            ? "كل ليلة بتتعمل نسخة جديدة وبتتحفظ في Supabase. أول ما النسخة الجديدة تترفع وتتأكد إنها سليمة وكاملة، النسخة اللي قبلها بتتمسح. لو النسخة الجديدة فشلت، القديمة بتفضل زي ما هي."
+            : "A new backup is saved to Supabase every night. Once it is uploaded and checked complete, the previous copy is deleted. If a backup fails, the previous copy is kept."}
+        </p>
+        {GOOGLE_BACKUPS_ENABLED && (
+          <div className="space-y-2 rounded-md border border-border p-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <div className="text-sm font-medium">
+                  {ar ? "حسابات Google للنسخ الاحتياطي" : "Google accounts for backups"}
                 </div>
-              ))}
+                <p className="text-xs text-muted-foreground">
+                  {ar
+                    ? "كل ليلة النسخة بتتحفظ على Google Drive بتاع أول حساب فيه مساحة، بالترتيب ده. لو مفيش ولا حساب فيه مساحة، بتتحفظ في Supabase. والنسخ اللي عدى عليها أكتر من 5 أيام بتتمسح لوحدها."
+                    : "Each night the backup goes to the first account below with room. If none has room it is kept in Supabase. Copies older than 5 days are deleted."}
+                </p>
+              </div>
+              <Button
+                size="sm"
+                variant="outline"
+                className="gap-2"
+                disabled={linkGoogle.isPending}
+                onClick={() => linkGoogle.mutate()}
+              >
+                {linkGoogle.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
+                {ar ? "ربط حساب Google" : "Link a Google account"}
+              </Button>
             </div>
-          )}
-        </div>
+            {(googleAccounts.data?.length ?? 0) === 0 ? (
+              <p className="text-xs text-muted-foreground">
+                {ar ? "مفيش حساب Google متربط لسه." : "No Google account linked yet."}
+              </p>
+            ) : (
+              <div className="space-y-1">
+                {googleAccounts.data!.map((acc, index, all) => (
+                  <div
+                    key={acc.id}
+                    className="flex flex-wrap items-center gap-2 rounded-md bg-muted/30 px-2 py-1.5 text-sm"
+                  >
+                    <Badge variant="outline">
+                      {(index + 1).toLocaleString(ar ? "ar-EG" : "en-US")}
+                    </Badge>
+                    <span className="font-mono text-xs">{acc.email}</span>
+                    {acc.last_error && (
+                      <span className="w-full text-xs text-destructive sm:order-last">
+                        {acc.last_error}
+                      </span>
+                    )}
+                    <div className="ms-auto flex items-center gap-1">
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        className="h-7 w-7"
+                        aria-label={ar ? "لفوق" : "Move up"}
+                        disabled={index === 0 || moveGoogle.isPending}
+                        onClick={() => moveGoogle.mutate({ id: acc.id, direction: -1 })}
+                      >
+                        <ArrowUp className="h-3.5 w-3.5" />
+                      </Button>
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        className="h-7 w-7"
+                        aria-label={ar ? "لتحت" : "Move down"}
+                        disabled={index === all.length - 1 || moveGoogle.isPending}
+                        onClick={() => moveGoogle.mutate({ id: acc.id, direction: 1 })}
+                      >
+                        <ArrowDown className="h-3.5 w-3.5" />
+                      </Button>
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        className="h-7 w-7 text-destructive"
+                        aria-label={ar ? "شيل الحساب" : "Remove account"}
+                        disabled={unlinkGoogle.isPending}
+                        onClick={() => unlinkGoogle.mutate(acc.id)}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
 
         <div className="flex flex-wrap items-center gap-3 rounded-md border border-border p-3">
           <span className="text-sm text-muted-foreground">{ar ? "آخر نسخة:" : "Last backup:"}</span>
