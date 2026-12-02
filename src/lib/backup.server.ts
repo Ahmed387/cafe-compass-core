@@ -3,7 +3,7 @@
  * snapshot of the whole company archive, saves it to the first linked Google
  * Drive account with room (drive_file_id = "gdrive:<account>:<file>") or else to
  * the private `backups` Storage bucket ("storage:<path>"), and records it in
- * backup_history. Copies older than 5 days are deleted.
+ * backup_history. Only the latest verified copy is kept (Drive is switched off for now).
  * pg_cron runs it nightly; this module runs it on demand. It never mutates
  * business data.
  */
