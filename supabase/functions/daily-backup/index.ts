@@ -1,11 +1,14 @@
 // Daily backup: saves a gzipped JSON snapshot of every company into the private
-// `backups` Storage bucket and records it in backup_history.
+// `backups` Storage bucket and records it in backup_history. Copies older than
+// 5 days are deleted after each successful run.
 // Scheduled by pg_cron (no auth, at most one run per 20 hours) and run on demand
 // by the app's "backup now" button (service-role bearer, always runs).
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 const BUCKET = "backups";
 const MIN_GAP_MS = 20 * 60 * 60 * 1000;
+// Backups older than this are deleted after each successful run (Ahmed, 2026-12-02).
+const KEEP_MS = 5 * 24 * 60 * 60 * 1000;
 
 function fileName(prefix: string, date = new Date()) {
   const iso = date.toISOString();
@@ -24,6 +27,31 @@ async function isServiceKey(token: string) {
   const probe = createClient(Deno.env.get("SUPABASE_URL")!, token, { auth: { persistSession: false } });
   const { error } = await probe.auth.admin.listUsers({ page: 1, perPage: 1 });
   return !error;
+}
+
+// Removes this company's backup files and history rows older than KEEP_MS.
+// Runs only after a new backup succeeded, so there is always a fresh copy.
+// Never throws: a failed cleanup must not mark the backup as failed.
+async function pruneOld(admin: ReturnType<typeof createClient>, companyId: string) {
+  const cutoff = new Date(Date.now() - KEEP_MS);
+  try {
+    const { data: files } = await admin.storage
+      .from(BUCKET)
+      .list(companyId, { limit: 1000, sortBy: { column: "created_at", order: "asc" } });
+    const old = (files ?? [])
+      .filter((f) => f.created_at && new Date(f.created_at) < cutoff && !f.name.startsWith("."))
+      .map((f) => `${companyId}/${f.name}`);
+    if (old.length) await admin.storage.from(BUCKET).remove(old);
+    await admin
+      .from("backup_history")
+      .delete()
+      .eq("company_id", companyId)
+      .lt("created_at", cutoff.toISOString());
+    return old.length;
+  } catch (e) {
+    console.error("Backup cleanup failed:", e instanceof Error ? e.message : String(e));
+    return 0;
+  }
 }
 
 Deno.serve(async (req) => {
@@ -74,7 +102,8 @@ Deno.serve(async (req) => {
         file_size_bytes: gz.byteLength,
         drive_file_id: `storage:${path}`,
       });
-      results.push({ companyId, file: name, bytes: gz.byteLength });
+      const pruned = await pruneOld(admin, companyId);
+      results.push({ companyId, file: name, bytes: gz.byteLength, pruned });
     } catch (e) {
       const message = (e instanceof Error ? e.message : String(e)).slice(0, 500);
       await admin.from("backup_history").insert({
