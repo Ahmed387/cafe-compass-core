@@ -20,16 +20,6 @@ export function SpaceBackdrop() {
   );
 }
 
-/** A slim starry band for busy screens like the cashier: the space look without getting in the way. */
-export function SpaceStrip({ ar }: { ar: boolean }) {
-  return (
-    <div className="space-scene space-strip mb-3" aria-hidden>
-      <SpaceBackdrop />
-      <span className="space-strip-text">🚀 20s {ar ? "في الفضاء" : "in space"}</span>
-    </div>
-  );
-}
-
 const starLayer = (count: number, seed: number, spread: number) => {
   // Fixed pseudo-random dots so the sky looks the same on every screen and every render.
   let x = seed;
@@ -72,23 +62,6 @@ export const SPACE_FLOOR_CSS = `
   background: linear-gradient(90deg, transparent, #fff); transform: rotate(18deg); opacity: 0; animation: space-shoot 9s ease-in 2s infinite; }
 @keyframes space-shoot { 0% { opacity: 0; transform: translate(0,0) rotate(18deg) } 3% { opacity: 1 } 12% { opacity: 0; transform: translate(900px,300px) rotate(18deg) } 100% { opacity: 0 } }
 .space-nebula { position: absolute; inset: 0; background: radial-gradient(circle at 70% 60%, rgba(255,107,214,.12), transparent 40%), radial-gradient(circle at 30% 80%, rgba(125,249,255,.10), transparent 40%); }
-
-/* cashier: a 44px band, nothing more */
-.space-strip { height: 44px; display: flex; align-items: center; padding: 0 16px; border-radius: 1rem; }
-.space-strip .space-planet-ringed { width: 60px; height: 60px; top: -18px; right: auto; left: 10%; }
-.space-strip .space-ring { left: -20px; top: 24px; width: 100px; height: 14px; border-width: 2px; }
-.space-strip .space-planet-small { display: none; }
-.space-strip-text { position: relative; z-index: 1; font-weight: 800; font-size: 13px; letter-spacing: .04em; color: #bdf3ff; text-shadow: 0 0 10px rgba(125,249,255,.7); }
-
-/* QR menu: the sky sits behind the whole page, the menu floats on it */
-.space-sky { position: fixed; inset: 0; z-index: 0; border-radius: 0; border: 0; }
-.space-qr { background: transparent !important; }
-.space-qr > section, .space-qr > footer { position: relative; z-index: 1; }
-.space-qr > section:not(:first-of-type), .space-qr > footer { background: rgba(6,4,22,.45) !important; }
-.space-qr article { border-color: rgba(125,249,255,.28) !important; background-color: rgba(22,16,60,.72) !important;
-  box-shadow: 0 0 22px -10px rgba(125,249,255,.6) !important; }
-.space-qr article:hover { border-color: rgba(255,107,214,.7) !important; box-shadow: 0 0 26px -6px rgba(255,107,214,.65) !important; }
-.space-qr h2 { text-shadow: 0 0 14px rgba(125,249,255,.45); }
 
 /* the deck: tilted back so the tables read as platforms in 3D */
 .space-deck { position: relative; z-index: 1; perspective: 1400px; }

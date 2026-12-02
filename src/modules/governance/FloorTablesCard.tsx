@@ -104,7 +104,6 @@ export function FloorTablesCard() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["floor-settings"] });
-      queryClient.invalidateQueries({ queryKey: ["pos-settings"] });
       toast.success("اتحفظ. الصالة هتظهر بالترتيب الجديد.");
     },
     onError: (e) => toast.error(friendlyError(e)),
@@ -208,7 +207,7 @@ export function FloorTablesCard() {
 
         <label className="flex items-center justify-between gap-3 rounded-md border p-3 text-sm">
           <span>
-            🚀 شكل فضائي ثلاثي الأبعاد (3D)
+            🚀 شكل فضائي ثلاثي الأبعاد (3D) للصالة
             <span className="block text-xs text-muted-foreground">
               نجوم وكواكب، والترابيزات منصات طايرة، والزباين رواد فضاء أنمي. اقفله يرجع الشكل
               العادي.
