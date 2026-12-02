@@ -10,7 +10,6 @@ import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
 import {
-  FLOOR_SETTINGS_KEY,
   floorConfig,
   castFor,
   floorLabels,
@@ -21,6 +20,7 @@ import {
   type TableSession,
 } from "@/lib/floor";
 import { formatMoney, friendlyError } from "@/lib/format";
+import { fetchPosSettings } from "@/lib/pos-settings";
 import { useI18n } from "@/lib/i18n";
 
 export const Route = createFileRoute("/_authenticated/floor")({
@@ -52,17 +52,9 @@ function FloorPage() {
   );
 
   const setting = useQuery({
-    queryKey: ["floor-settings"],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("app_settings")
-        .select("id, value")
-        .eq("key", FLOOR_SETTINGS_KEY)
-        .is("branch_id", null)
-        .maybeSingle();
-      if (error) throw error;
-      return data;
-    },
+    // Own key under "floor-settings", so saving the settings card refreshes the floor too.
+    queryKey: ["floor-settings", "floor-page"],
+    queryFn: async () => ({ value: (await fetchPosSettings()).floor_tables }),
     enabled: canView,
   });
   const config = floorConfig(setting.data?.value);

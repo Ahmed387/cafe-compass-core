@@ -72,6 +72,8 @@ import { useAuth } from "@/lib/auth";
 import { formatMoney, friendlyError } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
 import { invoiceSequence, printBaristaTicket, printReceipt } from "@/lib/receipt";
+import { fetchPosSettings } from "@/lib/pos-settings";
+import { royalConfig } from "@/lib/royal-points";
 import { appendRound, type SessionLine, type TableSession } from "@/lib/floor";
 import { printShiftCloseReport } from "@/lib/shift-close-print";
 import { useProductImageUrls } from "@/lib/product-images";
@@ -1299,9 +1301,14 @@ function PosPage() {
 
   // Split payments. A "cashback" line pays from the linked customer's wallet.
   const walletBalance = Number(customer?.wallet_balance ?? 0);
-  // Visit stamps were retired on 2026-10-20 (cashback is the loyalty rule); their data is kept.
-  const visitRewardsOn = false;
-  const visitsNeeded = 10;
+  // Royal points: the owner turns them on in Settings; off means nothing shows here.
+  const royal = useQuery({
+    queryKey: ["pos-settings"],
+    enabled: canUse,
+    queryFn: async () => royalConfig((await fetchPosSettings()).visit_rewards),
+  });
+  const visitRewardsOn = Boolean(royal.data?.enabled);
+  const visitsNeeded = royal.data?.perReward ?? 10;
   const visitStamps = Number(customer?.points_balance ?? 0);
   const rewardEligible =
     visitRewardsOn && Boolean(customer) && visitStamps >= visitsNeeded && partnerMode !== "tab";
@@ -2237,7 +2244,9 @@ function PosPage() {
                       {customer
                         ? ` (${lang === "ar" ? "كاش باك" : "Cashback"}: ${formatMoney(walletBalance, currency, lang)}${
                             visitRewardsOn
-                              ? ` · ${lang === "ar" ? "زيارات" : "Visits"}: ${visitStamps}/${visitsNeeded}`
+                              ? ` · ${lang === "ar" ? "نقاط" : "Points"}: ${Math.min(visitStamps, visitsNeeded)}/${visitsNeeded}${
+                                  visitStamps >= visitsNeeded ? (lang === "ar" ? " 🎁" : " 🎁") : ""
+                                }`
                               : ""
                           })`
                         : ""}
@@ -2702,11 +2711,11 @@ function PosPage() {
                     <span>
                       {rewardLineKey
                         ? lang === "ar"
-                          ? "مشروب مجاني (مكافأة زيارات)"
-                          : "Free drink (visit reward)"
+                          ? "مشروب مجاني (نقاط رويال)"
+                          : "Free drink (Royal points)"
                         : lang === "ar"
-                          ? `العميل كمّل ${visitsNeeded} زيارات: اختار مشروب مجاني`
-                          : `${visitsNeeded} visits reached: pick a free drink`}
+                          ? `العميل كمّل ${visitsNeeded} نقطة: دوس "اجعله مجاني" جنب المشروب`
+                          : `${visitsNeeded} points reached: tap "Make it free" on a drink`}
                     </span>
                     {rewardLineKey && (
                       <span className="tabular-nums">

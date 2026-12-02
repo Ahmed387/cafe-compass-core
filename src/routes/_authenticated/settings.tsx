@@ -11,6 +11,7 @@ import { SystemSimulationPanel } from "@/modules/governance/SystemSimulationPane
 import { PaymentMethodsCard } from "@/modules/governance/PaymentMethodsCard";
 import { FloorTablesCard } from "@/modules/governance/FloorTablesCard";
 import { QrMenuMediaCard } from "@/modules/governance/QrMenuMediaCard";
+import { RoyalPointsCard } from "@/modules/governance/RoyalPointsCard";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -100,7 +101,11 @@ function SettingsPage() {
   return (
     <div className="mx-auto w-full max-w-2xl">
       <PageHeader title={t("settings.title")} />
-      <h2 className="mb-2 text-sm font-semibold text-muted-foreground">{lang === "ar" ? "١. بيانات النشاط ورسالة الإيصال" : "1. Business profile & receipt message"}</h2>
+      <h2 className="mb-2 text-sm font-semibold text-muted-foreground">
+        {lang === "ar"
+          ? "١. بيانات النشاط ورسالة الإيصال"
+          : "1. Business profile & receipt message"}
+      </h2>
       <Card className="mb-4">
         <CardHeader>
           <CardTitle className="text-base">{t("settings.company")}</CardTitle>
@@ -161,10 +166,15 @@ function SettingsPage() {
       {me?.roleNames.includes("Super Admin") && <ReceiptFooterCard />}
       {!readOnly && <FloorTablesCard />}
       {!readOnly && <QrMenuMediaCard />}
-      <h2 className="mb-2 mt-8 text-sm font-semibold text-muted-foreground">{lang === "ar" ? "٢. سياسات الورديات وساعات العمل" : "2. Shift policies & working hours"}</h2>
+      {!readOnly && <RoyalPointsCard />}
+      <h2 className="mb-2 mt-8 text-sm font-semibold text-muted-foreground">
+        {lang === "ar" ? "٢. سياسات الورديات وساعات العمل" : "2. Shift policies & working hours"}
+      </h2>
       <ScheduleCard readOnly={readOnly} />
       <ShiftPolicyCard readOnly={readOnly} />
-      <h2 className="mb-2 mt-8 text-sm font-semibold text-muted-foreground">{lang === "ar" ? "٣. المالية والنسخ الاحتياطي" : "3. Finance & backups"}</h2>
+      <h2 className="mb-2 mt-8 text-sm font-semibold text-muted-foreground">
+        {lang === "ar" ? "٣. المالية والنسخ الاحتياطي" : "3. Finance & backups"}
+      </h2>
       <PaymentMethodsCard readOnly={readOnly} />
       <ReserveCard readOnly={readOnly} />
       <BackupsPanel />
@@ -181,8 +191,12 @@ function SettingsPage() {
                   : "Delete a test shift, go-live reset, operational reset. All of them wipe data for good."}
               </span>
             </span>
-            <span className="text-xs font-medium text-muted-foreground group-open:hidden">{lang === "ar" ? "افتح" : "Open"}</span>
-            <span className="hidden text-xs font-medium text-muted-foreground group-open:inline">{lang === "ar" ? "اقفل" : "Close"}</span>
+            <span className="text-xs font-medium text-muted-foreground group-open:hidden">
+              {lang === "ar" ? "افتح" : "Open"}
+            </span>
+            <span className="hidden text-xs font-medium text-muted-foreground group-open:inline">
+              {lang === "ar" ? "اقفل" : "Close"}
+            </span>
           </summary>
           <div className="space-y-4 border-t border-destructive/20 p-4">
             <TestShiftResetPanel />
