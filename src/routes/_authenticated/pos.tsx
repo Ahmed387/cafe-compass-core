@@ -74,7 +74,13 @@ import { useI18n } from "@/lib/i18n";
 import { invoiceSequence, printBaristaTicket, printReceipt } from "@/lib/receipt";
 import { fetchPosSettings } from "@/lib/pos-settings";
 import { royalConfig } from "@/lib/royal-points";
-import { appendRound, type SessionLine, type TableSession } from "@/lib/floor";
+import {
+  appendRound,
+  floorConfig,
+  floorLabels,
+  type SessionLine,
+  type TableSession,
+} from "@/lib/floor";
 import { printShiftCloseReport } from "@/lib/shift-close-print";
 import { useProductImageUrls } from "@/lib/product-images";
 import { softOpeningImage, type ServeType } from "@/lib/soft-opening-catalog";
@@ -1329,6 +1335,41 @@ function PosPage() {
     },
   });
 
+  // The floor's own tables (A, B, C… or whatever the owner set), so a dine-in order made here
+  // lands on that table in the hall instead of under a typed number the hall doesn't know.
+  const floorTables = useQuery({
+    queryKey: ["table-sessions", currentBranchId, "pos-table-picker"],
+    enabled: canUse && Boolean(currentBranchId),
+    queryFn: async () => {
+      const [settings, open] = await Promise.all([
+        fetchPosSettings(),
+        sessionsTable()
+          .select("table_label")
+          .eq("branch_id", currentBranchId!)
+          .eq("status", "open"),
+      ]);
+      if (open.error) throw open.error;
+      const busy = ((open.data ?? []) as Array<{ table_label: string }>).map((r) => r.table_label);
+      return {
+        labels: floorLabels(
+          floorConfig(settings.floor_tables),
+          busy.map((table_label) => ({ table_label })),
+        ),
+        busy: new Set(busy),
+      };
+    },
+  });
+  const tableChoices = useMemo(() => {
+    const labels = floorTables.data?.labels ?? [];
+    // An older order's table that isn't on the floor any more still shows, so nothing is lost.
+    return tableNumber && !labels.includes(tableNumber) ? [...labels, tableNumber] : labels;
+  }, [floorTables.data, tableNumber]);
+  const pickTable = (label: string) => {
+    setTableNumber(label);
+    // Open that table's order here: "send to bar" adds this cart to its bill on the floor.
+    if (label !== floor.table) void navigate({ search: { table: label } as never });
+  };
+
   // Split payments. A "cashback" line pays from the linked customer's wallet.
   const walletBalance = Number(customer?.wallet_balance ?? 0);
   // Royal points: the owner turns them on in Settings; off means nothing shows here.
@@ -2254,17 +2295,33 @@ function PosPage() {
                   </SelectContent>
                 </Select>
                 {orderType === "dine_in" && (
-                  <Input
-                    value={tableNumber}
-                    onChange={(e) => setTableNumber(e.target.value.slice(0, 20))}
-                    placeholder={t("receipt.table")}
-                    aria-label={t("pos.tableNumber")}
-                    aria-invalid={tableMissing && cart.length > 0}
-                    inputMode="numeric"
-                    className={`h-8 w-20 text-center text-sm font-bold ${
-                      tableMissing && cart.length > 0 ? "border-destructive" : ""
-                    }`}
-                  />
+                  <Select
+                    value={tableNumber || undefined}
+                    onValueChange={pickTable}
+                    disabled={Boolean(floor.checkout)}
+                  >
+                    <SelectTrigger
+                      aria-label={t("pos.tableNumber")}
+                      aria-invalid={tableMissing && cart.length > 0}
+                      className={`h-8 w-24 text-sm font-bold ${
+                        tableMissing && cart.length > 0 ? "border-destructive" : ""
+                      }`}
+                    >
+                      <SelectValue placeholder={t("receipt.table")} />
+                    </SelectTrigger>
+                    <SelectContent className="max-h-72">
+                      {tableChoices.map((label) => (
+                        <SelectItem key={label} value={label}>
+                          {label}
+                          {floorTables.data?.busy.has(label)
+                            ? lang === "ar"
+                              ? " · مشغولة"
+                              : " · busy"
+                            : ""}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 )}
               </div>
             </CardHeader>
@@ -2850,9 +2907,7 @@ function PosPage() {
                 )}
                 {tableMissing && cart.length > 0 && (
                   <p className="text-center text-xs font-medium text-destructive">
-                    {lang === "ar"
-                      ? "اكتب رقم الترابيزة قبل الدفع"
-                      : "Enter the table number before paying"}
+                    {lang === "ar" ? "اختار الترابيزة قبل الدفع" : "Pick the table before paying"}
                   </p>
                 )}
                 {discountReasonMissing && cart.length > 0 && (
