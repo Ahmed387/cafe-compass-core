@@ -18,8 +18,8 @@ import {
 import { friendlyError } from "@/lib/format";
 
 const MODES: Array<{ value: FloorMode; label: string; hint: string }> = [
+  { value: "letters", label: "حروف (الافتراضي)", hint: "A، B، C…" },
   { value: "numbers", label: "أرقام", hint: "1، 2، 3…" },
-  { value: "letters", label: "حروف", hint: "A، B، C…" },
   { value: "custom", label: "أسماء بإيدي", hint: "زي: جنينة 1، VIP، الشباك" },
 ];
 

@@ -22,9 +22,9 @@ function writePref(value: "on" | "off") {
 }
 
 /**
- * Calm background music while the menu is open. Browsers only allow sound after
- * the visitor touches the page, so it starts on the first tap (unless they turned
- * it off before) and can be paused or muted from the floating control.
+ * Background music while the menu is open. It starts by itself where the browser allows
+ * sound; otherwise on the visitor's first touch anywhere (unless they turned it off before).
+ * It can be paused or muted from the floating control.
  */
 /** The owner's uploaded track, looped; same controls as the generated music. */
 class TrackMusic {
@@ -72,18 +72,43 @@ export function MenuMusic({ ar, src = null }: { ar: boolean; src?: string | null
     writePref("off");
   };
 
+  // A new upload replaces the old track straight away.
+  useEffect(() => {
+    music.current?.dispose();
+    music.current = null;
+    setPlaying(false);
+  }, [src]);
+
   useEffect(() => {
     if (readPref() === "off") return;
+    let done = false;
+    const events = ["pointerdown", "pointerup", "touchend", "click", "keydown"] as const;
+    const remove = () => events.forEach((name) => window.removeEventListener(name, kick, true));
     const kick = () => {
-      void play();
+      if (done) return;
+      done = true;
       remove();
+      void play();
     };
-    const events = ["pointerdown", "keydown", "touchend"] as const;
-    const remove = () => events.forEach((name) => window.removeEventListener(name, kick));
-    events.forEach((name) => window.addEventListener(name, kick, { once: true }));
+    // Try right away: browsers that allow sound (the visitor played here before) start now.
+    // The others block it until the first touch, so the first tap anywhere starts it, no button needed.
+    // Only the uploaded track tries to start alone; the generated music needs a touch to build its sound.
+    if (!src) {
+      events.forEach((name) => window.addEventListener(name, kick, true));
+      return remove;
+    }
+    music.current ??= new TrackMusic(src);
+    music.current
+      .start()
+      .then(() => {
+        done = true;
+        music.current?.setMuted(muted);
+        setPlaying(true);
+      })
+      .catch(() => events.forEach((name) => window.addEventListener(name, kick, true)));
     return remove;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [src]);
 
   useEffect(() => () => music.current?.dispose(), []);
 
@@ -108,15 +133,32 @@ export function MenuMusic({ ar, src = null }: { ar: boolean; src?: string | null
     "inline-flex items-center gap-2 rounded-full border border-soft-gold/50 bg-soft-night/80 px-3 py-2 text-xs font-bold text-soft-gold shadow-soft-card backdrop-blur transition hover:bg-soft-surface";
 
   return (
-    <div className="fixed bottom-4 start-4 z-40 flex gap-2" onPointerDown={(event) => event.stopPropagation()}>
+    <div
+      className="fixed bottom-4 start-4 z-40 flex gap-2"
+      onPointerDown={(event) => event.stopPropagation()}
+    >
       {playing ? (
         <>
-          <button type="button" className={pill} onClick={pause} aria-label={ar ? "إيقاف الموسيقى" : "Pause music"}>
+          <button
+            type="button"
+            className={pill}
+            onClick={pause}
+            aria-label={ar ? "إيقاف الموسيقى" : "Pause music"}
+          >
             <Pause className="size-4" aria-hidden />
             {ar ? "إيقاف" : "Pause"}
           </button>
-          <button type="button" className={pill} onClick={toggleMute} aria-label={muted ? (ar ? "تشغيل الصوت" : "Unmute") : ar ? "كتم الصوت" : "Mute"}>
-            {muted ? <VolumeX className="size-4" aria-hidden /> : <Volume2 className="size-4" aria-hidden />}
+          <button
+            type="button"
+            className={pill}
+            onClick={toggleMute}
+            aria-label={muted ? (ar ? "تشغيل الصوت" : "Unmute") : ar ? "كتم الصوت" : "Mute"}
+          >
+            {muted ? (
+              <VolumeX className="size-4" aria-hidden />
+            ) : (
+              <Volume2 className="size-4" aria-hidden />
+            )}
           </button>
         </>
       ) : (

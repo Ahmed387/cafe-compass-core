@@ -207,8 +207,11 @@ function FloorPage() {
                 }`}
               >
                 <div className="flex items-center justify-between">
-                  <span className="text-lg font-extrabold">
-                    {ar ? "ترابيزة" : "Table"} {label}
+                  <span className="flex items-baseline gap-1.5">
+                    <span className="text-xs text-stone-400">{ar ? "ترابيزة" : "Table"}</span>
+                    <span className="max-w-[9rem] truncate text-2xl font-black text-amber-200">
+                      {label}
+                    </span>
                   </span>
                   {s && (
                     <span
@@ -222,7 +225,12 @@ function FloorPage() {
 
                 {/* the table and its guests */}
                 <div className="relative mx-auto my-2 flex h-[70px] w-full items-end justify-center">
-                  <div className="absolute bottom-0 h-5 w-24 rounded-[50%] bg-gradient-to-b from-amber-700 to-amber-900 shadow-lg" />
+                  {/* the table top carries its name, in front of the guests sitting at it */}
+                  <div className="absolute bottom-0 z-20 flex h-7 w-28 items-center justify-center rounded-[50%] bg-gradient-to-b from-amber-600 to-amber-900 shadow-lg">
+                    <span className="max-w-[6rem] truncate text-sm font-black tracking-wide text-amber-50 drop-shadow">
+                      {label}
+                    </span>
+                  </div>
                   <div className="relative z-10 flex -space-x-2 rtl:space-x-reverse">
                     {s &&
                       castFor(s.id, s.guests, CAST.length).map((c, i) => (

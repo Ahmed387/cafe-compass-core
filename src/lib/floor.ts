@@ -38,10 +38,11 @@ export type TableSession = {
 export type FloorMode = "numbers" | "letters" | "custom";
 export type FloorConfig = { count: number; mode: FloorMode; names: string[] };
 
-/** The saved setting, cleaned: unknown values fall back to 20 numbered tables. */
+/** The saved setting, cleaned: unknown values fall back to 20 tables named A to T. */
 export function floorConfig(value: unknown): FloorConfig {
   const v = (value ?? {}) as Partial<FloorConfig>;
-  const mode: FloorMode = v.mode === "letters" || v.mode === "custom" ? v.mode : "numbers";
+  // Letters (A, B, C…) until the owner picks something else.
+  const mode: FloorMode = v.mode === "numbers" || v.mode === "custom" ? v.mode : "letters";
   const names = Array.isArray(v.names)
     ? v.names.map((n) => String(n).trim().slice(0, 20)).filter(Boolean)
     : [];

@@ -12,9 +12,12 @@ import {
 } from "../../src/lib/floor.ts";
 
 describe("floor tables", () => {
-  it("defaults to 20 numbered tables", () => {
-    assert.equal(baseLabels(floorConfig(undefined)).length, 20);
-    assert.deepEqual(baseLabels(floorConfig({ count: 3 })), ["1", "2", "3"]);
+  it("defaults to 20 tables named A to T", () => {
+    const labels = baseLabels(floorConfig(undefined));
+    assert.equal(labels.length, 20);
+    assert.equal(labels[0], "A");
+    assert.equal(labels[19], "T");
+    assert.deepEqual(baseLabels(floorConfig({ count: 3, mode: "numbers" })), ["1", "2", "3"]);
   });
   it("names tables by letters", () => {
     assert.equal(letterLabel(1), "A");
@@ -26,7 +29,10 @@ describe("floor tables", () => {
     assert.deepEqual(baseLabels(cfg), ["VIP", "جنينة 1", "الشباك"]);
   });
   it("names the busy-day table after the scheme", () => {
-    assert.equal(nextExtraLabel(floorConfig({ count: 5 }), ["1", "2", "3", "4", "5"]), "6");
+    assert.equal(
+      nextExtraLabel(floorConfig({ count: 5, mode: "numbers" }), ["1", "2", "3", "4", "5"]),
+      "6",
+    );
     assert.equal(
       nextExtraLabel(floorConfig({ count: 3, mode: "letters" }), ["A", "B", "C", "D"]),
       "E",
@@ -38,7 +44,10 @@ describe("floor tables", () => {
   });
   it("shows open extra tables after the base ones", () => {
     assert.deepEqual(
-      floorLabels(floorConfig({ count: 2 }), [{ table_label: "3" }, { table_label: "1" }]),
+      floorLabels(floorConfig({ count: 2, mode: "numbers" }), [
+        { table_label: "3" },
+        { table_label: "1" },
+      ]),
       ["1", "2", "3"],
     );
   });

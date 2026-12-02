@@ -1,6 +1,11 @@
 import { isQrMenuCandidate, normalizeName } from "./menu-names";
 
-import type { ServeType, SoftOpeningAddon, SoftOpeningCategory, SoftOpeningItem } from "./soft-opening-catalog";
+import type {
+  ServeType,
+  SoftOpeningAddon,
+  SoftOpeningCategory,
+  SoftOpeningItem,
+} from "./soft-opening-catalog";
 
 /** An active cashier product as the QR menu reads it. */
 export type MenuProduct = {
@@ -22,13 +27,20 @@ export type MenuProduct = {
   }>;
 };
 
-export type MenuCategory = { id: string; name: string; name_ar: string | null; display_order: number | null };
+export type MenuCategory = {
+  id: string;
+  name: string;
+  name_ar: string | null;
+  display_order: number | null;
+};
 
 /** What the old QR catalog still adds to a product with the same name: its drawn photo, hot/cold and add-ons. */
 export type MenuArt = { image_key: string; serve_type: ServeType; addons: SoftOpeningAddon[] };
 
-const COLD_WORDS = /(آيس|ايس|مثلج|ice|iced|cold|frapp|فراب|smoothie|سموذي|موهيتو|mojito|milkshake|ميلك|عصير|juice|matcha|ماتشا)/i;
-const HOT_WORDS = /(ساخن|hot|espresso|إسبريسو|اسبريسو|قهوه|قهوة|latte|لاتيه|كابتشينو|cappuccino|شاي|tea)/i;
+const COLD_WORDS =
+  /(آيس|ايس|مثلج|ice|iced|cold|frapp|فراب|smoothie|سموذي|موهيتو|mojito|milkshake|ميلك|عصير|juice|matcha|ماتشا)/i;
+const HOT_WORDS =
+  /(ساخن|hot|espresso|إسبريسو|اسبريسو|قهوه|قهوة|latte|لاتيه|كابتشينو|cappuccino|شاي|tea)/i;
 
 /** Hot or cold for a product with no drawn photo, so it still gets the matching default cup or can. */
 export function guessServeType(name: string, categoryName: string): ServeType {
@@ -38,7 +50,12 @@ export function guessServeType(name: string, categoryName: string): ServeType {
   return "none";
 }
 
-const WORD_ALIASES: Record<string, string> = { ice: "iced", "7up": "seven up", amricano: "americano", yanson: "anise" };
+const WORD_ALIASES: Record<string, string> = {
+  ice: "iced",
+  "7up": "seven up",
+  amricano: "americano",
+  yanson: "anise",
+};
 
 /** A product with no close photo borrows the nearest drink's photo, never a cup icon. */
 const NEAREST: Array<[RegExp, string]> = [
@@ -78,7 +95,15 @@ export function matchPhotoKey(name: string, categoryName: string, keys: string[]
   const own = new Set(words(name));
   const cat = categoryName.toLowerCase();
   // Hot or iced from the name, else from the category: a small bonus, never a penalty on the name.
-  const temp = own.has("iced") ? "iced" : own.has("hot") ? "hot" : /\bice/.test(cat) ? "iced" : /\bhot/.test(cat) ? "hot" : "";
+  const temp = own.has("iced")
+    ? "iced"
+    : own.has("hot")
+      ? "hot"
+      : /\bice/.test(cat)
+        ? "iced"
+        : /\bhot/.test(cat)
+          ? "hot"
+          : "";
   const base = [...own].filter((w) => w !== "hot" && w !== "iced");
   let best = "";
   let bestScore = 2;
@@ -116,7 +141,17 @@ export function menuSizes(productId: string, base: number, sizes: MenuProduct["s
     }))
     .sort((a, b) => a.display_order - b.display_order);
   if (list.length === 0 || active.some((s) => Number(s.price_delta) === 0)) return list;
-  return [{ id: `${productId}-base`, key: "single", name_ar: "سينجل", name_en: "Single", price: base, display_order: -1 }, ...list];
+  return [
+    {
+      id: `${productId}-base`,
+      key: "single",
+      name_ar: "سينجل",
+      name_en: "Single",
+      price: base,
+      display_order: -1,
+    },
+    ...list,
+  ];
 }
 
 /**
@@ -132,14 +167,24 @@ export function buildProductMenu(
   photoKeys: string[] = [],
 ): SoftOpeningCategory[] {
   const byId = new Map(categories.map((c) => [c.id, c]));
-  const other: MenuCategory = { id: "other", name: "More", name_ar: "أصناف أخرى", display_order: 9999 };
+  const other: MenuCategory = {
+    id: "other",
+    name: "More",
+    name_ar: "أصناف أخرى",
+    display_order: 9999,
+  };
   const groups = new Map<string, { category: MenuCategory; items: SoftOpeningItem[] }>();
 
   const listed = products
     .filter((p) => isQrMenuCandidate(p))
     .sort((a, b) => Number(a.display_order ?? 0) - Number(b.display_order ?? 0));
+  const shown = new Set<string>();
   for (const p of listed) {
     const category = (p.category_id && byId.get(p.category_id)) || other;
+    // Safety net for old duplicates: the same product name shows once per section.
+    const nameKey = `${category.id}|${normalizeName(p.name).toLowerCase()}|${normalizeName(p.name_ar ?? "").toLowerCase()}`;
+    if (shown.has(nameKey)) continue;
+    shown.add(nameKey);
     const nameAr = p.name_ar?.trim() || p.name;
     const own = art.get(normalizeName(nameAr)) ?? art.get(normalizeName(p.name));
     const base = Number(p.base_price);
@@ -153,7 +198,9 @@ export function buildProductMenu(
       image_key: own?.image_key || matchPhotoKey(p.name, category.name, photoKeys),
       image_url: p.image_url ? (photos.get(p.image_url) ?? null) : null,
       display_order: Number(p.display_order ?? 0),
-      serve_type: own?.serve_type ?? guessServeType(`${p.name} ${nameAr}`, `${category.name} ${category.name_ar ?? ""}`),
+      serve_type:
+        own?.serve_type ??
+        guessServeType(`${p.name} ${nameAr}`, `${category.name} ${category.name_ar ?? ""}`),
       is_available: p.is_available !== false,
       variants: menuSizes(p.id, base, p.sizes ?? []),
       addons: own?.addons ?? [],
