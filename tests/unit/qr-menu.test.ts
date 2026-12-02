@@ -55,6 +55,13 @@ test("every product gets the closest realistic photo, hot or iced by its categor
   assert.equal(matchPhotoKey("COOKIES HOT CHOCOLATE", "Hot Coffee", withOwn), "cookies-hot-chocolate");
   assert.equal(matchPhotoKey("TIRAMISU HOT CHOCOLATE", "Hot Coffee", withOwn), "hot-chocolate");
   assert.equal(matchPhotoKey("Hot Chocolate", "Hot Coffee", withOwn), "hot-chocolate");
+  const all = [...withOwn, "classic-cloudy-cake", "blueberry-cloudy-cake", "strawberry-cloudy-cake", "nutella-milkshake", "cherry-cola", "pineapple-smoothie"];
+  assert.equal(matchPhotoKey("BLUEBERRY CLOUDY CAKE", "Desserts", all), "blueberry-cloudy-cake");
+  assert.equal(matchPhotoKey("STRAWBERRY CLOUDY CAKE", "Desserts", all), "strawberry-cloudy-cake");
+  assert.equal(matchPhotoKey("CLASSIC CLOUDY CAKE", "Desserts", all), "classic-cloudy-cake");
+  assert.equal(matchPhotoKey("Nutella Milkshake", "Milkshakes", all), "nutella-milkshake");
+  assert.equal(matchPhotoKey("Cherry Cola", "Soft Drinks", all), "cherry-cola");
+  assert.equal(matchPhotoKey("Pineapple Smoothie", "Smoothies", all), "pineapple-smoothie");
   assert.equal(matchPhotoKey("STRAWBERRY CLOUDY CAKE", "Desserts", keys), "cheesecake");
   assert.equal(matchPhotoKey("Cherry Cola", "MOJITO", keys), "pepsi");
   assert.equal(matchPhotoKey("Something New", "Other", keys), "");
