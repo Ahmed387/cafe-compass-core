@@ -2261,7 +2261,7 @@ function PosPage() {
                   <SelectContent>
                     <SelectItem value="dine_in">{t("pos.dineIn")}</SelectItem>
                     <SelectItem value="takeaway">{t("pos.takeaway")}</SelectItem>
-                    <SelectItem value="delivery">{t("pos.delivery")}</SelectItem>
+                    {/* No delivery in this café (hall + takeaway only, owner 2026-12-02). Old delivery orders still show everywhere. */}
                   </SelectContent>
                 </Select>
                 {orderType === "dine_in" && (
