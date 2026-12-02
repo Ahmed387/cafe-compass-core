@@ -110,3 +110,35 @@ describe("table stage for the hall", () => {
     assert.equal(tableStage({ rounds: 2, lines: markRoundServed(one, 2) }), "served");
   });
 });
+
+it("editing a table's bill keeps lines added meanwhile and their served marks", async () => {
+  const { applyLineEdits } = await import("../../src/lib/floor");
+  const line = (key: string, quantity: number, served = false) =>
+    ({
+      key,
+      product_id: key,
+      product_name: key,
+      size_id: null,
+      size_name: null,
+      unit_price: 10,
+      is_taxable: false,
+      quantity,
+      modifiers: [],
+      served,
+    }) as never;
+  const before = [line("a-r1", 2), line("b-r1", 1)];
+  const edited = [line("a-r1", 1)]; // a: 2 → 1, b removed
+  const fresh = [line("a-r1", 2, true), line("b-r1", 1), line("c-r2", 3)]; // bar served a; round 2 came in
+  const out = applyLineEdits(fresh, before, edited) as Array<{
+    key: string;
+    quantity: number;
+    served?: boolean;
+  }>;
+  assert.deepEqual(
+    out.map((l) => [l.key, l.quantity, Boolean(l.served)]),
+    [
+      ["a-r1", 1, true],
+      ["c-r2", 3, false],
+    ],
+  );
+});

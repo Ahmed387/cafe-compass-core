@@ -5,8 +5,10 @@ import {
   CheckCircle2,
   Clock,
   Minus,
+  Pencil,
   Plus,
   Receipt,
+  Trash2,
   Settings2,
   UtensilsCrossed,
   Wallet,
@@ -29,6 +31,7 @@ import {
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
 import {
+  applyLineEdits,
   floorConfig,
   castFor,
   floorLabels,
@@ -37,6 +40,7 @@ import {
   sessionItemCount,
   sessionTotal,
   tableStage,
+  type SessionLine,
   type TableSession,
 } from "@/lib/floor";
 import { formatMoney, friendlyError } from "@/lib/format";
@@ -117,6 +121,14 @@ function FloorPage() {
   // The table whose bill is showing (tap a busy table in the hall).
   const [billLabel, setBillLabel] = useState<string | null>(null);
   const bill = billLabel ? byLabel.get(billLabel) : undefined;
+  // Editing the bill: a copy of its lines the cashier changes, saved in one go.
+  const [draft, setDraft] = useState<SessionLine[] | null>(null);
+  // Lowering or removing what a table ordered is a cancellation, so it needs that permission.
+  const canReduce = can("pos.cancel_order");
+  const closeBill = () => {
+    setBillLabel(null);
+    setDraft(null);
+  };
 
   const openTable = useMutation({
     mutationFn: async (label: string) => {
@@ -161,6 +173,34 @@ function FloorPage() {
     },
     onError: (e) => toast.error(friendlyError(e, lang)),
   });
+
+  const saveEdits = useMutation({
+    mutationFn: async ({ s, edited }: { s: TableSession; edited: SessionLine[] }) => {
+      // Re-read first: the bar may have marked a round delivered, or a new round came in.
+      const { data, error: readError } = await sessionsTable()
+        .select("lines")
+        .eq("id", s.id)
+        .maybeSingle();
+      if (readError) throw readError;
+      const fresh = ((data as { lines?: SessionLine[] } | null)?.lines ?? []) as SessionLine[];
+      const { error } = await sessionsTable()
+        .update({ lines: applyLineEdits(fresh, s.lines ?? [], edited) } as never)
+        .eq("id", s.id);
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      setDraft(null);
+      refresh();
+      toast.success(ar ? "اتعدّلت الفاتورة ✓" : "Bill updated ✓");
+    },
+    onError: (e) => toast.error(friendlyError(e, lang)),
+  });
+  const changeQty = (key: string, delta: number) =>
+    setDraft((d) =>
+      (d ?? []).map((l) =>
+        l.key === key ? { ...l, quantity: Math.max(0, l.quantity + delta) } : l,
+      ),
+    );
 
   if (!canView)
     return (
@@ -237,7 +277,7 @@ function FloorPage() {
       />
 
       {/* tap a busy table: its bill, with order more / close and take payment right there */}
-      <Dialog open={Boolean(bill)} onOpenChange={(o) => !o && setBillLabel(null)}>
+      <Dialog open={Boolean(bill)} onOpenChange={(o) => !o && closeBill()}>
         {bill && (
           <DialogContent className="max-w-md" dir={ar ? "rtl" : "ltr"}>
             <DialogHeader>
@@ -256,49 +296,124 @@ function FloorPage() {
                   : "Everything ordered so far. Add more, or close and take payment."}
               </DialogDescription>
             </DialogHeader>
-            {(bill.lines ?? []).length === 0 ? (
+            {(draft ?? bill.lines ?? []).length === 0 ? (
               <p className="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">
                 {ar ? "لسه مطلبوش حاجة." : "Nothing ordered yet."}
               </p>
             ) : (
               <ul className="max-h-[50vh] divide-y overflow-y-auto rounded-xl border">
-                {(bill.lines ?? []).map((l) => (
-                  <li key={l.key} className="flex items-start gap-3 px-3 py-2 text-sm">
-                    <b className="min-w-7 text-amber-700">{l.quantity}×</b>
-                    <span className="flex-1">
-                      {l.product_name}
-                      {l.size_name ? ` (${l.size_name})` : ""}
-                      {l.modifiers.length > 0 && (
-                        <span className="block text-xs text-muted-foreground">
-                          + {l.modifiers.map((m) => m.name).join("، ")}
+                {(draft ?? bill.lines ?? []).map((l) => {
+                  return (
+                    <li
+                      key={l.key}
+                      className={`flex items-start gap-3 px-3 py-2 text-sm ${draft && l.quantity === 0 ? "opacity-40 line-through" : ""}`}
+                    >
+                      {draft ? (
+                        <span className="flex items-center gap-1">
+                          <Button
+                            size="icon"
+                            variant="outline"
+                            className="h-7 w-7"
+                            aria-label={ar ? "واحد أقل" : "One fewer"}
+                            disabled={!canReduce || l.quantity === 0}
+                            onClick={() => changeQty(l.key, -1)}
+                          >
+                            <Minus className="h-3 w-3" />
+                          </Button>
+                          <b className="min-w-6 text-center text-amber-700">{l.quantity}</b>
+                          <Button
+                            size="icon"
+                            variant="outline"
+                            className="h-7 w-7"
+                            aria-label={ar ? "واحد زيادة" : "One more"}
+                            disabled={l.quantity >= 99}
+                            onClick={() => changeQty(l.key, 1)}
+                          >
+                            <Plus className="h-3 w-3" />
+                          </Button>
                         </span>
+                      ) : (
+                        <b className="min-w-7 text-amber-700">{l.quantity}×</b>
                       )}
-                      <span
-                        className={`mt-0.5 inline-flex items-center gap-1 text-[11px] ${l.served ? "text-emerald-600" : "text-amber-600"}`}
-                      >
-                        {l.served ? (
-                          <CheckCircle2 className="h-3 w-3" />
-                        ) : (
-                          <Clock className="h-3 w-3" />
+                      <span className="flex-1">
+                        {l.product_name}
+                        {l.size_name ? ` (${l.size_name})` : ""}
+                        {l.modifiers.length > 0 && (
+                          <span className="block text-xs text-muted-foreground">
+                            + {l.modifiers.map((m) => m.name).join("، ")}
+                          </span>
                         )}
-                        {l.served ? (ar ? "اتسلّم" : "served") : ar ? "بيتحضّر" : "preparing"}
+                        <span
+                          className={`mt-0.5 inline-flex items-center gap-1 text-[11px] ${l.served ? "text-emerald-600" : "text-amber-600"}`}
+                        >
+                          {l.served ? (
+                            <CheckCircle2 className="h-3 w-3" />
+                          ) : (
+                            <Clock className="h-3 w-3" />
+                          )}
+                          {l.served ? (ar ? "اتسلّم" : "served") : ar ? "بيتحضّر" : "preparing"}
+                        </span>
                       </span>
-                    </span>
-                    <span className="font-semibold tabular-nums">
-                      {formatMoney(sessionTotal([l]), "EGP", lang)}
-                    </span>
-                  </li>
-                ))}
+                      <span className="font-semibold tabular-nums">
+                        {formatMoney(sessionTotal([l]), "EGP", lang)}
+                      </span>
+                      {draft && canReduce && l.quantity > 0 && (
+                        <Button
+                          size="icon"
+                          variant="ghost"
+                          className="h-7 w-7 text-red-600"
+                          aria-label={ar ? "شيل الصنف" : "Remove item"}
+                          onClick={() => changeQty(l.key, -l.quantity)}
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
+                      )}
+                    </li>
+                  );
+                })}
               </ul>
+            )}
+            {draft && !canReduce && (
+              <p className="text-xs text-muted-foreground">
+                {ar
+                  ? 'تقليل أو شيل صنف محتاج صلاحية "إلغاء الأوردرات"؛ تقدر تزوّد الكمية بس.'
+                  : 'Lowering or removing items needs the "Cancel orders" permission; you can only add.'}
+              </p>
             )}
             <div className="flex items-center justify-between rounded-xl bg-amber-50 px-4 py-3 text-lg font-black text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
               <span>{ar ? "الإجمالي" : "Total"}</span>
               <span className="tabular-nums">
-                {formatMoney(sessionTotal(bill.lines ?? []), "EGP", lang)}
+                {formatMoney(sessionTotal(draft ?? bill.lines ?? []), "EGP", lang)}
               </span>
             </div>
-            {canOrder && (
+            {canOrder && draft && (
               <DialogFooter className="grid grid-cols-2 gap-2 sm:grid-cols-2 sm:space-x-0">
+                <Button variant="outline" size="lg" onClick={() => setDraft(null)}>
+                  {ar ? "إلغاء" : "Cancel"}
+                </Button>
+                <Button
+                  size="lg"
+                  icon={CheckCircle2}
+                  disabled={saveEdits.isPending}
+                  onClick={() => saveEdits.mutate({ s: bill, edited: draft })}
+                >
+                  {ar ? "احفظ التعديل" : "Save changes"}
+                </Button>
+              </DialogFooter>
+            )}
+            {canOrder && !draft && (
+              <DialogFooter className="grid grid-cols-2 gap-2 sm:grid-cols-2 sm:space-x-0">
+                {(bill.lines ?? []).length > 0 && (
+                  <Button
+                    variant="outline"
+                    size="lg"
+                    icon={Pencil}
+                    className="col-span-2"
+                    onClick={() => setDraft(bill.lines ?? [])}
+                  >
+                    {ar ? "تعديل الفاتورة" : "Edit bill"}
+                  </Button>
+                )}
                 <Button
                   variant="secondary"
                   size="lg"
@@ -329,7 +444,7 @@ function FloorPage() {
                     variant="outline"
                     onClick={() => {
                       cancelTable.mutate(bill);
-                      setBillLabel(null);
+                      closeBill();
                     }}
                   >
                     {ar ? "قفل الترابيزة (مطلبوش)" : "Close (no order)"}

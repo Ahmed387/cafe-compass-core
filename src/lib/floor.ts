@@ -180,3 +180,21 @@ export function pendingRounds(
 export function markRoundServed(lines: SessionLine[], round: number): SessionLine[] {
   return lines.map((l) => (lineRound(l) === round ? { ...l, served: true } : l));
 }
+
+/**
+ * Apply the cashier's edits (quantities changed, lines removed) to the table's latest lines.
+ * Lines the bar or another cashier added meanwhile are kept, and so are their served marks.
+ */
+export function applyLineEdits(
+  fresh: SessionLine[],
+  before: SessionLine[],
+  edited: SessionLine[],
+): SessionLine[] {
+  const was = new Set(before.map((l) => l.key));
+  const now = new Map(edited.map((l) => [l.key, l.quantity]));
+  return fresh.flatMap((l) => {
+    if (!was.has(l.key)) return [l];
+    const qty = now.get(l.key) ?? 0;
+    return qty > 0 ? [{ ...l, quantity: qty }] : [];
+  });
+}
