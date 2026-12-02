@@ -55,7 +55,15 @@ export const deleteBackup = createServerFn({ method: "POST" })
     // block clearing the history row.
     let driveDeleted = false;
     const { STORAGE_PREFIX, BACKUP_BUCKET } = await import("@/lib/backup.server");
-    if (row.drive_file_id?.startsWith(STORAGE_PREFIX)) {
+    const { parseGdriveId, deleteFromDrive } = await import("@/lib/google-drive.server");
+    const gdrive = row.drive_file_id ? parseGdriveId(row.drive_file_id) : null;
+    if (gdrive) {
+      try {
+        driveDeleted = await deleteFromDrive(gdrive.accountId, gdrive.fileId);
+      } catch (error) {
+        console.warn("Drive delete failed, continuing:", error);
+      }
+    } else if (row.drive_file_id?.startsWith(STORAGE_PREFIX)) {
       const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
       const { error: removeError } = await supabaseAdmin.storage
         .from(BACKUP_BUCKET)
@@ -118,12 +126,22 @@ export const fetchBackupPayload = createServerFn({ method: "POST" })
     if (!row?.drive_file_id) throw new Error("this backup has no stored file");
 
     const { STORAGE_PREFIX, BACKUP_BUCKET } = await import("@/lib/backup.server");
+    const { parseGdriveId, downloadFromDrive } = await import("@/lib/google-drive.server");
+    const gdrive = parseGdriveId(row.drive_file_id);
+    if (gdrive) {
+      const payload = (await downloadFromDrive(gdrive.accountId, gdrive.fileId)) as Record<
+        string,
+        Json
+      >;
+      return { file_name: row.file_name, url: null, payload };
+    }
     if (row.drive_file_id.startsWith(STORAGE_PREFIX)) {
       const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
       const { data: signed, error: signError } = await supabaseAdmin.storage
         .from(BACKUP_BUCKET)
         .createSignedUrl(row.drive_file_id.slice(STORAGE_PREFIX.length), 300);
-      if (signError || !signed) throw new Error(signError?.message ?? "could not open the backup file");
+      if (signError || !signed)
+        throw new Error(signError?.message ?? "could not open the backup file");
       return { file_name: row.file_name, url: signed.signedUrl, payload: null };
     }
 
@@ -145,4 +163,56 @@ export const fetchBackupPayload = createServerFn({ method: "POST" })
     }
     const payload = (await response.json()) as Record<string, Json>;
     return { file_name: row.file_name, url: null, payload };
+  });
+
+/**
+ * Starts linking a Google account for backups: stores a one-time state and
+ * returns Google's sign-in URL. The browser goes there, and Google sends it
+ * back to /api/public/backups/google-callback. Super admins only.
+ */
+export const startGoogleBackupLink = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: { origin: string }) => input)
+  .handler(async ({ data, context }) => {
+    const { data: isSuperAdmin, error } = await context.supabase.rpc("is_super_admin");
+    if (error) throw new Error(error.message);
+    if (!isSuperAdmin) throw new Error("not authorized");
+
+    const { googleClient, GOOGLE_SCOPES, GOOGLE_CALLBACK_PATH } =
+      await import("@/lib/google-drive.server");
+    const client = googleClient();
+    if (!client) {
+      throw new Error(
+        "Google sign-in is not set up yet (GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET).",
+      );
+    }
+    const origin = new URL(data.origin).origin;
+
+    const { data: profile } = await context.supabase
+      .from("user_profiles")
+      .select("id, company_id")
+      .eq("auth_user_id", context.userId)
+      .maybeSingle();
+    if (!profile?.company_id) throw new Error("not authorized");
+
+    const state = crypto.randomUUID() + crypto.randomUUID().replace(/-/g, "");
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { error: stateError } = await supabaseAdmin.from("backup_oauth_states" as never).insert({
+      state,
+      company_id: profile.company_id,
+      profile_id: profile.id,
+    } as never);
+    if (stateError) throw new Error(stateError.message);
+
+    const params = new URLSearchParams({
+      client_id: client.id,
+      redirect_uri: `${origin}${GOOGLE_CALLBACK_PATH}`,
+      response_type: "code",
+      scope: GOOGLE_SCOPES,
+      access_type: "offline",
+      prompt: "consent select_account",
+      include_granted_scopes: "true",
+      state,
+    });
+    return { url: `https://accounts.google.com/o/oauth2/v2/auth?${params}` };
   });

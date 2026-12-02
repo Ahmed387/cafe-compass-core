@@ -1,6 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import {
+  ArrowDown,
+  ArrowUp,
   CloudUpload,
   ExternalLink,
   HardDriveDownload,
@@ -8,7 +10,7 @@ import {
   RotateCcw,
   Trash2,
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
 import { Badge } from "@/components/ui/badge";
@@ -31,10 +33,50 @@ import {
   downloadSnapshot,
   fetchBackupPayload,
   runBackupNow,
+  startGoogleBackupLink,
 } from "@/lib/backup.functions";
 import { downloadJson, stampedName } from "@/lib/csv";
 import { formatDateTime, friendlyError } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
+
+type GoogleAccountRow = {
+  id: string;
+  email: string;
+  priority: number;
+  last_error: string | null;
+  created_at: string;
+};
+
+type LinkResult = { ok: boolean; ar: string; en: string };
+const LINK_FAILED: LinkResult = {
+  ok: false,
+  ar: "ربط حساب Google فشل، جرّب تاني.",
+  en: "Linking the Google account failed.",
+};
+const LINK_RESULTS: Record<string, LinkResult | undefined> = {
+  linked: {
+    ok: true,
+    ar: "اتربط حساب Google، والنسخ الجاية هتتحفظ على Drive بتاعه.",
+    en: "Google account linked.",
+  },
+  cancelled: { ok: false, ar: "اتلغى ربط حساب Google.", en: "Google linking was cancelled." },
+  expired: {
+    ok: false,
+    ar: "اللينك خلص وقته، جرّب تربط تاني.",
+    en: "The link expired, try again.",
+  },
+  no_drive: {
+    ok: false,
+    ar: "لازم توافق على صلاحية Google Drive عشان النسخ تترفع.",
+    en: "Drive permission is required.",
+  },
+  not_configured: {
+    ok: false,
+    ar: "ربط Google لسه مش متظبط على السيرفر.",
+    en: "Google sign-in is not set up yet.",
+  },
+  failed: LINK_FAILED,
+};
 
 type BackupRow = {
   id: string;
@@ -67,6 +109,7 @@ export function BackupsPanel() {
   const getSnapshot = useServerFn(downloadSnapshot);
   const removeBackup = useServerFn(deleteBackup);
   const getPayload = useServerFn(fetchBackupPayload);
+  const startLink = useServerFn(startGoogleBackupLink);
   const [pendingDelete, setPendingDelete] = useState<BackupRow | null>(null);
   const [restoreOpen, setRestoreOpen] = useState(false);
   const [restoreConfirm, setRestoreConfirm] = useState("");
@@ -99,15 +142,81 @@ export function BackupsPanel() {
     },
   });
 
+  const googleAccounts = useQuery({
+    queryKey: ["backup-google-accounts"],
+    enabled: isSuperAdmin.data === true,
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc("list_backup_google_accounts" as never);
+      if (error) throw error;
+      return (data ?? []) as GoogleAccountRow[];
+    },
+  });
+
+  // Google sends the browser back to /settings?google_backup=<result>.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const result = params.get("google_backup");
+    if (!result) return;
+    const info = LINK_RESULTS[result] ?? LINK_FAILED;
+    if (info.ok) toast.success(ar ? info.ar : info.en);
+    else toast.error(ar ? info.ar : info.en);
+    params.delete("google_backup");
+    const rest = params.toString();
+    window.history.replaceState(null, "", `${window.location.pathname}${rest ? `?${rest}` : ""}`);
+    queryClient.invalidateQueries({ queryKey: ["backup-google-accounts"] });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const linkGoogle = useMutation({
+    mutationFn: async () => startLink({ data: { origin: window.location.origin } }),
+    onSuccess: ({ url }) => {
+      window.location.href = url;
+    },
+    onError: (error) =>
+      toast.error(error instanceof Error ? error.message : friendlyError(error, lang)),
+  });
+
+  const unlinkGoogle = useMutation({
+    mutationFn: async (id: string) => {
+      const { error } = await supabase.rpc(
+        "remove_backup_google_account" as never,
+        { _id: id } as never,
+      );
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["backup-google-accounts"] });
+      toast.success(ar ? "اتشال الحساب من قايمة النسخ الاحتياطي." : "Account removed.");
+    },
+    onError: (error) => toast.error(friendlyError(error, lang)),
+  });
+
+  const moveGoogle = useMutation({
+    mutationFn: async ({ id, direction }: { id: string; direction: number }) => {
+      const { error } = await supabase.rpc(
+        "move_backup_google_account" as never,
+        { _id: id, _direction: direction } as never,
+      );
+      if (error) throw error;
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["backup-google-accounts"] }),
+    onError: (error) => toast.error(friendlyError(error, lang)),
+  });
+
   const run = useMutation({
     mutationFn: async () => runBackup({ data: undefined }),
     onSuccess: (result) => {
       queryClient.invalidateQueries({ queryKey: ["backup-history"] });
       if (result.status === "success") {
+        const onDrive = result.note && result.note !== "storage";
         toast.success(
           ar
-            ? `تم حفظ ${result.file_name} في مخزن النسخ الاحتياطية.`
-            : `Saved ${result.file_name} to backup storage.`,
+            ? onDrive
+              ? `تم حفظ ${result.file_name} على Google Drive (${result.note}).`
+              : `تم حفظ ${result.file_name} في مخزن النسخ الاحتياطية.`
+            : onDrive
+              ? `Saved ${result.file_name} to Google Drive (${result.note}).`
+              : `Saved ${result.file_name} to backup storage.`,
         );
       } else {
         toast.error(result.error_message ?? (ar ? "فشل إنشاء النسخة." : "Backup failed."));
@@ -229,6 +338,87 @@ export function BackupsPanel() {
         </div>
       </CardHeader>
       <CardContent className="space-y-3">
+        <div className="space-y-2 rounded-md border border-border p-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div className="text-sm font-medium">
+                {ar ? "حسابات Google للنسخ الاحتياطي" : "Google accounts for backups"}
+              </div>
+              <p className="text-xs text-muted-foreground">
+                {ar
+                  ? "كل ليلة النسخة بتتحفظ على Google Drive بتاع أول حساب فيه مساحة، بالترتيب ده. لو مفيش ولا حساب فيه مساحة، بتتحفظ في Supabase. والنسخ اللي عدى عليها أكتر من 5 أيام بتتمسح لوحدها."
+                  : "Each night the backup goes to the first account below with room. If none has room it is kept in Supabase. Copies older than 5 days are deleted."}
+              </p>
+            </div>
+            <Button
+              size="sm"
+              variant="outline"
+              className="gap-2"
+              disabled={linkGoogle.isPending}
+              onClick={() => linkGoogle.mutate()}
+            >
+              {linkGoogle.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
+              {ar ? "ربط حساب Google" : "Link a Google account"}
+            </Button>
+          </div>
+          {(googleAccounts.data?.length ?? 0) === 0 ? (
+            <p className="text-xs text-muted-foreground">
+              {ar ? "مفيش حساب Google متربط لسه." : "No Google account linked yet."}
+            </p>
+          ) : (
+            <div className="space-y-1">
+              {googleAccounts.data!.map((acc, index, all) => (
+                <div
+                  key={acc.id}
+                  className="flex flex-wrap items-center gap-2 rounded-md bg-muted/30 px-2 py-1.5 text-sm"
+                >
+                  <Badge variant="outline">
+                    {(index + 1).toLocaleString(ar ? "ar-EG" : "en-US")}
+                  </Badge>
+                  <span className="font-mono text-xs">{acc.email}</span>
+                  {acc.last_error && (
+                    <span className="w-full text-xs text-destructive sm:order-last">
+                      {acc.last_error}
+                    </span>
+                  )}
+                  <div className="ms-auto flex items-center gap-1">
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      className="h-7 w-7"
+                      aria-label={ar ? "لفوق" : "Move up"}
+                      disabled={index === 0 || moveGoogle.isPending}
+                      onClick={() => moveGoogle.mutate({ id: acc.id, direction: -1 })}
+                    >
+                      <ArrowUp className="h-3.5 w-3.5" />
+                    </Button>
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      className="h-7 w-7"
+                      aria-label={ar ? "لتحت" : "Move down"}
+                      disabled={index === all.length - 1 || moveGoogle.isPending}
+                      onClick={() => moveGoogle.mutate({ id: acc.id, direction: 1 })}
+                    >
+                      <ArrowDown className="h-3.5 w-3.5" />
+                    </Button>
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      className="h-7 w-7 text-destructive"
+                      aria-label={ar ? "شيل الحساب" : "Remove account"}
+                      disabled={unlinkGoogle.isPending}
+                      onClick={() => unlinkGoogle.mutate(acc.id)}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </Button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
         <div className="flex flex-wrap items-center gap-3 rounded-md border border-border p-3">
           <span className="text-sm text-muted-foreground">{ar ? "آخر نسخة:" : "Last backup:"}</span>
           <span className="text-sm font-medium">
@@ -257,7 +447,7 @@ export function BackupsPanel() {
           {last?.drive_link && (
             <a
               href={last.drive_link}
-             
+
               rel="noreferrer"
               className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
             >
@@ -268,7 +458,7 @@ export function BackupsPanel() {
           {last?.drive_folder_id && (
             <a
               href={`https://drive.google.com/drive/folders/${last.drive_folder_id}`}
-             
+
               rel="noreferrer"
               className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
             >
@@ -288,7 +478,7 @@ export function BackupsPanel() {
                 {row.drive_link ? (
                   <a
                     href={row.drive_link}
-                   
+
                     rel="noreferrer"
                     className="font-mono text-primary hover:underline"
                   >
@@ -305,7 +495,15 @@ export function BackupsPanel() {
                   variant={row.status === "success" ? "secondary" : "destructive"}
                   className="text-[10px]"
                 >
-                  {row.status === "success" ? (ar ? "ناجحة" : "Success") : row.status === "failed" ? (ar ? "فاشلة" : "Failed") : row.status}
+                  {row.status === "success"
+                    ? ar
+                      ? "ناجحة"
+                      : "Success"
+                    : row.status === "failed"
+                      ? ar
+                        ? "فاشلة"
+                        : "Failed"
+                      : row.status}
                 </Badge>
                 <Button
                   variant="ghost"

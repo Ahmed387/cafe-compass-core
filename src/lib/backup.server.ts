@@ -1,7 +1,9 @@
 /**
  * Backup engine: the `daily-backup` Supabase Edge Function builds a gzipped JSON
- * snapshot of the whole company archive, stores it in the private `backups`
- * Storage bucket and records it in backup_history (drive_file_id = "storage:<path>").
+ * snapshot of the whole company archive, saves it to the first linked Google
+ * Drive account with room (drive_file_id = "gdrive:<account>:<file>") or else to
+ * the private `backups` Storage bucket ("storage:<path>"), and records it in
+ * backup_history. Copies older than 5 days are deleted.
  * pg_cron runs it nightly; this module runs it on demand. It never mutates
  * business data.
  */
@@ -21,7 +23,13 @@ export type BackupResult = {
   error_message: string | null;
 };
 
-type FunctionRun = { companyId: string; file?: string; bytes?: number; error?: string };
+type FunctionRun = {
+  companyId: string;
+  file?: string;
+  bytes?: number;
+  where?: string;
+  error?: string;
+};
 
 function failed(message: string): BackupResult {
   return {
@@ -44,7 +52,8 @@ export async function runBackupForCompany(
 ): Promise<BackupResult> {
   const url = process.env["SUPABASE_URL"];
   const key = process.env["SUPABASE_SERVICE_ROLE_KEY"];
-  if (!url || !key) return failed("Backup is not configured (SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY).");
+  if (!url || !key)
+    return failed("Backup is not configured (SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY).");
 
   try {
     const response = await fetch(`${url}/functions/v1/daily-backup`, {
@@ -62,11 +71,13 @@ export async function runBackupForCompany(
       status: "success",
       file_name: run.file,
       file_size_bytes: run.bytes ?? 0,
-      drive_file_id: `${STORAGE_PREFIX}${companyId}/${run.file}`,
+      drive_file_id:
+        run.where && run.where !== "storage" ? null : `${STORAGE_PREFIX}${companyId}/${run.file}`,
       drive_link: null,
       drive_folder_id: null,
       uploaded: true,
-      note: null,
+      // Where the file went: a Google account's email, or "storage".
+      note: run.where ?? "storage",
       error_message: null,
     };
   } catch (error) {

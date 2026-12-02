@@ -57,6 +57,7 @@ import { Route as MBranchIdRouteImport } from './routes/m.$branchId'
 import { Route as AuthenticatedOrdersIndexRouteImport } from './routes/_authenticated/orders.index'
 import { Route as AuthenticatedOrdersOrderIdRouteImport } from './routes/_authenticated/orders.$orderId'
 import { Route as AuthenticatedStaffUserIdRouteImport } from './routes/_authenticated/staff.$userId'
+import { Route as ApiPublicBackupsGoogleCallbackRouteImport } from './routes/api/public/backups/google-callback'
 import { Route as ApiPublicBackupsRunRouteImport } from './routes/api/public/backups/run'
 
 const IndexRoute = IndexRouteImport.update({
@@ -302,6 +303,12 @@ const AuthenticatedStaffUserIdRoute =
     path: '/staff/$userId',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const ApiPublicBackupsGoogleCallbackRoute =
+  ApiPublicBackupsGoogleCallbackRouteImport.update({
+    id: '/api/public/backups/google-callback',
+    path: '/api/public/backups/google-callback',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiPublicBackupsRunRoute = ApiPublicBackupsRunRouteImport.update({
   id: '/api/public/backups/run',
   path: '/api/public/backups/run',
@@ -356,6 +363,7 @@ export interface FileRoutesByFullPath {
   '/orders/$orderId': typeof AuthenticatedOrdersOrderIdRoute
   '/staff/$userId': typeof AuthenticatedStaffUserIdRoute
   '/orders/': typeof AuthenticatedOrdersIndexRoute
+  '/api/public/backups/google-callback': typeof ApiPublicBackupsGoogleCallbackRoute
   '/api/public/backups/run': typeof ApiPublicBackupsRunRoute
 }
 export interface FileRoutesByTo {
@@ -406,6 +414,7 @@ export interface FileRoutesByTo {
   '/orders/$orderId': typeof AuthenticatedOrdersOrderIdRoute
   '/staff/$userId': typeof AuthenticatedStaffUserIdRoute
   '/orders': typeof AuthenticatedOrdersIndexRoute
+  '/api/public/backups/google-callback': typeof ApiPublicBackupsGoogleCallbackRoute
   '/api/public/backups/run': typeof ApiPublicBackupsRunRoute
 }
 export interface FileRoutesById {
@@ -458,6 +467,7 @@ export interface FileRoutesById {
   '/_authenticated/orders/$orderId': typeof AuthenticatedOrdersOrderIdRoute
   '/_authenticated/staff/$userId': typeof AuthenticatedStaffUserIdRoute
   '/_authenticated/orders/': typeof AuthenticatedOrdersIndexRoute
+  '/api/public/backups/google-callback': typeof ApiPublicBackupsGoogleCallbackRoute
   '/api/public/backups/run': typeof ApiPublicBackupsRunRoute
 }
 export interface FileRouteTypes {
@@ -510,6 +520,7 @@ export interface FileRouteTypes {
     | '/orders/$orderId'
     | '/staff/$userId'
     | '/orders/'
+    | '/api/public/backups/google-callback'
     | '/api/public/backups/run'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -560,6 +571,7 @@ export interface FileRouteTypes {
     | '/orders/$orderId'
     | '/staff/$userId'
     | '/orders'
+    | '/api/public/backups/google-callback'
     | '/api/public/backups/run'
   id:
     | '__root__'
@@ -611,6 +623,7 @@ export interface FileRouteTypes {
     | '/_authenticated/orders/$orderId'
     | '/_authenticated/staff/$userId'
     | '/_authenticated/orders/'
+    | '/api/public/backups/google-callback'
     | '/api/public/backups/run'
   fileRoutesById: FileRoutesById
 }
@@ -623,6 +636,7 @@ export interface RootRouteChildren {
   SoftMenuRoute: typeof SoftMenuRoute
   CBarcodeRoute: typeof CBarcodeRoute
   MBranchIdRoute: typeof MBranchIdRoute
+  ApiPublicBackupsGoogleCallbackRoute: typeof ApiPublicBackupsGoogleCallbackRoute
   ApiPublicBackupsRunRoute: typeof ApiPublicBackupsRunRoute
 }
 
@@ -964,6 +978,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedStaffUserIdRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/api/public/backups/google-callback': {
+      id: '/api/public/backups/google-callback'
+      path: '/api/public/backups/google-callback'
+      fullPath: '/api/public/backups/google-callback'
+      preLoaderRoute: typeof ApiPublicBackupsGoogleCallbackRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/backups/run': {
       id: '/api/public/backups/run'
       path: '/api/public/backups/run'
@@ -1072,6 +1093,7 @@ const rootRouteChildren: RootRouteChildren = {
   SoftMenuRoute: SoftMenuRoute,
   CBarcodeRoute: CBarcodeRoute,
   MBranchIdRoute: MBranchIdRoute,
+  ApiPublicBackupsGoogleCallbackRoute: ApiPublicBackupsGoogleCallbackRoute,
   ApiPublicBackupsRunRoute: ApiPublicBackupsRunRoute,
 }
 export const routeTree = rootRouteImport
