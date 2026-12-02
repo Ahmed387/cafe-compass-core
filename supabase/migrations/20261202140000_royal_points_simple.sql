@@ -6,7 +6,7 @@
 --   * Points accrue only on a paid bill linked to a customer (phone or card), never on a
 --     partner tab; the free drink itself earns nothing.
 --   * Stored in customers.points_balance; every move in customer_points_transactions.
--- One statement per block, so it runs as-is in the Supabase SQL Editor.
+-- Runs as one transaction in the Supabase SQL Editor: if any step fails, nothing changes.
 -- =====================================================================
 
 CREATE OR REPLACE FUNCTION public.visit_rewards_config(_company uuid)
@@ -65,20 +65,14 @@ REVOKE ALL ON FUNCTION public.royal_points_to_earn(uuid, uuid, uuid, boolean) FR
 GRANT EXECUTE ON FUNCTION public.royal_points_to_earn(uuid, uuid, uuid, boolean) TO service_role;
 
 -- The bill earns its points (was: always one stamp per visit day).
+-- Found by short markers, not exact text, so line endings from a copy-paste can't break it.
 DO $patch$
 DECLARE
   _sig regprocedure := 'public.create_pos_order(uuid, jsonb, jsonb, order_type, numeric, text, text, text, text, uuid, text, uuid, boolean)'::regprocedure;
   _def text := pg_get_functiondef(_sig);
-  _old text := $o$      IF NOT _tab AND NOT EXISTS (
-           SELECT 1 FROM public.customer_points_transactions t
-            WHERE t.customer_id = _cust AND t.kind = 'earn'
-              AND t.created_at >= public.business_day_start(public.business_today(_company), _company)) THEN
-        UPDATE public.customers SET points_balance = COALESCE(points_balance, 0) + 1, updated_at = now()
-         WHERE id = _cust RETURNING points_balance INTO _stamps;
-        INSERT INTO public.customer_points_transactions (company_id, customer_id, order_id, kind, points, balance_after, description, created_by)
-        VALUES (_company, _cust, _order, 'earn', 1, _stamps, 'زيارة — فاتورة #' || _number, _profile);
-      END IF;$o$;
-  _new text := $n$      IF NOT _tab THEN
+  _start_marker text := 'IF NOT _tab AND NOT EXISTS (';
+  _a int; _b int; _old text;
+  _new text := $n$IF NOT _tab THEN
         _custom_price := public.royal_points_to_earn(_company, _cust, _order, _reward_value > 0);
         IF _custom_price > 0 THEN
           UPDATE public.customers SET points_balance = COALESCE(points_balance, 0) + _custom_price::int, updated_at = now()
@@ -89,8 +83,15 @@ DECLARE
       END IF;$n$;
 BEGIN
   IF position('royal_points_to_earn' IN _def) > 0 THEN RAISE NOTICE 'already patched'; RETURN; END IF;
-  IF position(_old IN _def) = 0 THEN RAISE EXCEPTION 'Expected earn block not found in create_pos_order'; END IF;
-  EXECUTE replace(_def, _old, _new);
+  _a := position(_start_marker IN _def);
+  IF _a = 0 THEN RAISE EXCEPTION 'Visit earn block not found in create_pos_order'; END IF;
+  IF position(_start_marker IN substr(_def, _a + 1)) > 0 THEN RAISE EXCEPTION 'Visit earn block appears twice'; END IF;
+  _b := _a + position('END IF;' IN substr(_def, _a)) - 1 + length('END IF;');
+  _old := substr(_def, _a, _b - _a);
+  IF position('points_balance, 0) + 1' IN _old) = 0 OR position('_custom_price numeric' IN _def) = 0 THEN
+    RAISE EXCEPTION 'create_pos_order is not the expected version';
+  END IF;
+  EXECUTE substr(_def, 1, _a - 1) || _new || substr(_def, _b);
 END $patch$;
 
 -- The cashier screens need two owner settings (table names, Royal points) but cashiers can't read
