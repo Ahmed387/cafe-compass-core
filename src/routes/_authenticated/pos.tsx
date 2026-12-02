@@ -250,6 +250,8 @@ function PosPage() {
   const discountReasonMissing = Number(discount) > 0 && !discountReason.trim();
   const [discountMode, setDiscountMode] = useState<"amount" | "percent">("amount");
   const [orderNote, setOrderNote] = useState("");
+  /** Delivery address, kept on the order note so it prints on the receipt and shows on the orders page. */
+  const [deliveryAddress, setDeliveryAddress] = useState("");
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
   const [customerQuery, setCustomerQuery] = useState("");
@@ -845,6 +847,33 @@ function PosPage() {
     };
   }, [floor.table, floor.checkout, currentBranchId]);
 
+  // The cart survives a page refresh (per cashier and branch). Table orders are already kept
+  // on the table, so they are left out.
+  const cartKey = me?.profile.id && currentBranchId ? `pos-cart:${me.profile.id}:${currentBranchId}` : null;
+  const restoredCart = useRef<string | null>(null);
+  useEffect(() => {
+    if (!cartKey || floor.table || restoredCart.current === cartKey) return;
+    restoredCart.current = cartKey;
+    try {
+      const saved = JSON.parse(localStorage.getItem(cartKey) ?? "null") as { lines: CartLine[]; at: number } | null;
+      // Only a cart from the last 12 hours, so yesterday's half order never comes back.
+      if (saved?.lines?.length && Date.now() - saved.at < 12 * 3600 * 1000) {
+        setCart((prev) => (prev.length ? prev : saved.lines));
+      }
+    } catch {
+      /* storage blocked or bad data: start empty */
+    }
+  }, [cartKey, floor.table]);
+  useEffect(() => {
+    if (!cartKey || floor.table || restoredCart.current !== cartKey) return;
+    try {
+      if (cart.length) localStorage.setItem(cartKey, JSON.stringify({ lines: cart, at: Date.now() }));
+      else localStorage.removeItem(cartKey);
+    } catch {
+      /* storage blocked: nothing to keep */
+    }
+  }, [cart, cartKey, floor.table]);
+
   // A round for a table: kept on the table and printed for the bar without prices; paid at the bill.
   const sendToKitchen = useMutation({
     mutationFn: async () => {
@@ -924,6 +953,7 @@ function PosPage() {
     setDiscount("");
     setDiscountReason("");
     setOrderNote("");
+    setDeliveryAddress("");
     setCustomerName("");
     setCustomerPhone("");
     setCustomer(null);
@@ -1457,7 +1487,13 @@ function PosPage() {
         _order_type: orderType,
         ...(orderType === "dine_in" ? { _table_number: tableNumber.trim().slice(0, 20) } : {}),
         _discount_amount: totals.manualDiscount,
-        ...(orderNote.trim() ? { _notes: orderNote.trim().slice(0, 500) } : {}),
+        ...(() => {
+          const note = [
+            orderType === "delivery" && deliveryAddress.trim() ? `عنوان التوصيل: ${deliveryAddress.trim()}` : "",
+            orderNote.trim(),
+          ].filter(Boolean).join(" | ");
+          return note ? { _notes: note.slice(0, 500) } : {};
+        })(),
         ...(discountReason ? { _discount_reason: discountReason } : {}),
         ...(customerName ? { _customer_name: customerName } : {}),
         ...(customerPhone ? { _customer_phone: customerPhone } : {}),
@@ -2214,6 +2250,7 @@ function PosPage() {
                   <SelectContent>
                     <SelectItem value="dine_in">{t("pos.dineIn")}</SelectItem>
                     <SelectItem value="takeaway">{t("pos.takeaway")}</SelectItem>
+                    {/* No delivery in this café (hall + takeaway only, owner 2026-12-02). Old delivery orders still show everywhere. */}
                   </SelectContent>
                 </Select>
                 {orderType === "dine_in" && (
@@ -2690,6 +2727,12 @@ function PosPage() {
                       placeholder={t("common.phone")}
                       value={customerPhone}
                       onChange={(e) => setCustomerPhone(e.target.value)}
+                    />
+                    <Input
+                      className="h-9"
+                      placeholder={lang === "ar" ? "العنوان (الشارع، العمارة، الدور)" : "Address (street, building, floor)"}
+                      value={deliveryAddress}
+                      onChange={(e) => setDeliveryAddress(e.target.value)}
                     />
                     {!customer && searchTerm && (
                       <CustomerSuggestionList

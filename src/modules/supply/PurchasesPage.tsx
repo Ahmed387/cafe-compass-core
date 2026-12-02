@@ -296,6 +296,18 @@ export function PurchasesPage({ openNew = false, onOpened }: { openNew?: boolean
         );
         if (!ok) throw new Error(lang === "ar" ? "اتلغى الحفظ — راجع الكمية والوحدة" : "Cancelled — check quantity and unit");
       }
+      if (terms === "cash" || terms === "bank") {
+        const covers = await (supabase.rpc.bind(supabase) as unknown as (fn: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: Error | null }>)(
+          "cash_box_covers", { _amount: grandTotal, _method: terms });
+        if (covers.data === false) {
+          const ok = window.confirm(
+            lang === "ar"
+              ? "الفلوس اللي في الخزنة أقل من قيمة الفاتورة دي، فالخزنة هتبقى بالسالب. لو دفعت من جيبك أو من مكان تاني، سجّل الفلوس دي في الخزنة الأول. تكمل الحفظ؟"
+              : "The cash box holds less than this invoice, so it will go negative. Save anyway?",
+          );
+          if (!ok) throw new Error(lang === "ar" ? "اتلغى الحفظ" : "Cancelled");
+        }
+      }
       const { data: purchaseId, error } = await supabase.rpc("create_purchase", {
         _branch_id: currentBranchId!,
         _supplier_id: supplierId,
@@ -696,7 +708,12 @@ export function PurchasesPage({ openNew = false, onOpened }: { openNew?: boolean
                               setReturnTarget(row as unknown as PurchaseRow);
                               setReturnQty({});
                               setReturnReason("");
-                              setRefundMode("reduce_due");
+                              // Nothing left to pay the supplier: the refund can only come back as cash.
+                              setRefundMode(
+                                Number(row.total) - Number(row.paid_amount ?? 0) - Number(row.returned_amount ?? 0) > 0.005
+                                  ? "reduce_due"
+                                  : "cash",
+                              );
                             }}
                           >
                             {t("purch.return")}
@@ -1262,7 +1279,13 @@ export function PurchasesPage({ openNew = false, onOpened }: { openNew?: boolean
                 className="mt-1"
                 value={returnReason}
                 onChange={(e) => setReturnReason(e.target.value)}
+                placeholder={lang === "ar" ? "اكتب سبب المرتجع (مطلوب)" : "Why are you returning it? (required)"}
               />
+              {returnReason.trim().length < 3 && (
+                <p className="mt-1 text-xs text-muted-foreground">
+                  {lang === "ar" ? "زرار الحفظ هيشتغل أول ما تكتب السبب." : "Save turns on once you type a reason."}
+                </p>
+              )}
             </div>
             <p className="text-xs text-muted-foreground">{t("purch.returnPartialHint")}</p>
             <p className="text-xs text-muted-foreground">{t("purch.returnHint")}</p>

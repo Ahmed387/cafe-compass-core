@@ -202,7 +202,6 @@ export const HUBS: Hub[] = [
         icon: IdCard,
         permission: "payroll.view",
         anyPermission: ["users.view"],
-        partnerVisible: true,
         children: [
           { to: "/roles", labelKey: "nav.roles", icon: KeyRound, permission: "users.manage_roles" },
         ],

@@ -1,3 +1,4 @@
+import { useReasonPrompt } from "@/components/ReasonPrompt";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle, BarChart3, BriefcaseBusiness, CircleGauge, FileSpreadsheet, Landmark, LayoutGrid, PiggyBank, ShieldCheck, Sparkles, Undo2, Warehouse, Wrench,
@@ -399,18 +400,34 @@ function PayoutHistory({
 }) {
   const ar = lang === "ar";
   const qc = useQueryClient();
+  const { ask, dialog } = useReasonPrompt();
   const reverse = useMutation({
     mutationFn: async (id: string) => {
-      const reason = window.prompt(ar ? "سبب عكس التوزيع (إلزامي):" : "Reason for reversing this payout:");
-      if (!reason || reason.trim().length < 5) throw new Error(ar ? "لازم سبب واضح" : "A clear reason is required");
-      const { error } = await supabase.rpc("reverse_payout", { _distribution_id: id, _reason: reason.trim() });
+      // Who would end up owing money because they already withdrew this profit.
+      const rpc = supabase.rpc.bind(supabase) as unknown as (fn: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: Error | null }>;
+      const effect = await rpc("payout_reverse_effect", { _distribution_id: id });
+      const negative = ((effect.data as { negative?: Array<{ name: string; after: number }> } | null)?.negative ?? []);
+      const reason = await ask({
+        title: ar ? "عكس توزيع الأرباح" : "Reverse this payout",
+        destructive: true,
+        minLength: 5,
+        confirmLabel: ar ? "اعكس التوزيع" : "Reverse",
+        description: negative.length ? (
+          <div className="rounded-md border border-destructive/40 bg-destructive/10 p-2 text-destructive">
+            <p className="font-semibold">{ar ? "خد بالك: الشركاء دول سحبوا من الأرباح دي، ورصيدهم هيبقى بالسالب:" : "Warning: these partners already withdrew this profit and will owe money:"}</p>
+            <ul className="mt-1 list-disc ps-5">{negative.map((n) => <li key={n.name}>{n.name}: {money(n.after)}</li>)}</ul>
+          </div>
+        ) : (ar ? "كل اللي اتسجل بالتوزيع ده هيرجع زي ما كان." : "Everything this payout recorded will be undone."),
+      });
+      if (reason === null) throw new Error("cancelled");
+      const { error } = await supabase.rpc("reverse_payout", { _distribution_id: id, _reason: reason });
       if (error) throw error;
     },
     onSuccess: () => {
       toast.success(ar ? "اتعكس التوزيع ورجعت فواتير الحساب والصندوق." : "Payout reversed.");
       for (const key of ["payout-history", "partners", "partner-dividends", "partner-statement"]) qc.invalidateQueries({ queryKey: [key] });
     },
-    onError: (e) => toast.error(friendlyError(e, lang)),
+    onError: (e) => { if ((e as Error).message !== "cancelled") toast.error(friendlyError(e, lang)); },
   });
 
   if (loading) return <Skeleton className="h-24 w-full" />;
@@ -419,6 +436,7 @@ function PayoutHistory({
   }
   return (
     <div className="space-y-3">
+      {dialog}
       {rows.map((d) => (
         <article key={d.id} className={cn("overflow-hidden rounded-xl border", d.status !== "active" && "opacity-60")}>
           <header className="flex flex-wrap items-center gap-x-3 gap-y-1 bg-muted/50 px-4 py-2.5 text-sm">
