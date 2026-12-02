@@ -32,6 +32,8 @@ export type TableSession = {
   opened_at: string;
   closed_at: string | null;
   order_id: string | null;
+  /** Last change to the table: a new round sent to the kitchen moves it. */
+  updated_at?: string | null | undefined;
 };
 
 /** How the owner names the tables: 1, 2, 3… / A, B, C… / each table by its own name in their order. */
@@ -136,4 +138,22 @@ export function castFor(sessionId: string, guests: number, castSize: number): nu
   for (const ch of sessionId) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
   const n = Math.min(Math.max(guests, 1), 4);
   return Array.from({ length: n }, (_, i) => (h + i * 7) % castSize);
+}
+
+/** Minutes a round takes at the bar before the hall shows it as served. */
+export const PREP_MINUTES = 5;
+
+/**
+ * Where a table is in its visit, for the hall's animations:
+ * ordering (seated, nothing sent yet) → preparing (a round went to the bar) → served.
+ */
+export type TableStage = "ordering" | "preparing" | "served";
+
+export function tableStage(
+  s: Pick<TableSession, "rounds" | "opened_at" | "updated_at">,
+  now: number = Date.now(),
+): TableStage {
+  if (!s.rounds) return "ordering";
+  const last = new Date(s.updated_at ?? s.opened_at).getTime();
+  return now - last < PREP_MINUTES * 60000 ? "preparing" : "served";
 }

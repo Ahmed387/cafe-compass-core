@@ -18,6 +18,7 @@ import {
   nextExtraLabel,
   sessionItemCount,
   sessionTotal,
+  tableStage,
   type TableSession,
 } from "@/lib/floor";
 import { formatMoney, friendlyError } from "@/lib/format";
@@ -65,7 +66,9 @@ function FloorPage() {
     queryFn: async () => {
       const since = new Date(Date.now() - 2 * 60 * 1000).toISOString();
       const { data, error } = await sessionsTable()
-        .select("id, table_label, status, guests, lines, rounds, opened_at, closed_at, order_id")
+        .select(
+          "id, table_label, status, guests, lines, rounds, opened_at, closed_at, order_id, updated_at",
+        )
         .eq("branch_id", currentBranchId!)
         .or(`status.eq.open,closed_at.gte.${since}`)
         .order("opened_at");
@@ -155,6 +158,8 @@ function FloorPage() {
       leavingId: gone?.id ?? null,
       total: s ? formatMoney(sessionTotal(s.lines ?? []), "EGP", lang) : null,
       minutes: s ? minutesSince(s.opened_at, now) : null,
+      stage: s ? tableStage(s, now) : null,
+      round: s?.rounds ?? 0,
     };
   });
 

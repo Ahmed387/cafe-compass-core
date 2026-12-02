@@ -5,6 +5,7 @@ import {
   appendRound,
   baseLabels,
   floorConfig,
+  tableStage,
   floorLabels,
   letterLabel,
   nextExtraLabel,
@@ -69,5 +70,22 @@ describe("floor tables", () => {
       ["a", "a-r2"],
     );
     assert.equal(sessionTotal(all), 240);
+  });
+});
+
+describe("table stage for the hall", () => {
+  const t0 = Date.parse("2026-12-02T12:00:00Z");
+  it("is ordering until a round is sent, preparing for 5 minutes, then served", () => {
+    const opened = new Date(t0).toISOString();
+    assert.equal(tableStage({ rounds: 0, opened_at: opened }, t0 + 60000), "ordering");
+    const sent = new Date(t0 + 60000).toISOString();
+    assert.equal(
+      tableStage({ rounds: 1, opened_at: opened, updated_at: sent }, t0 + 3 * 60000),
+      "preparing",
+    );
+    assert.equal(
+      tableStage({ rounds: 1, opened_at: opened, updated_at: sent }, t0 + 7 * 60000),
+      "served",
+    );
   });
 });
