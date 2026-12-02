@@ -141,7 +141,7 @@ function SoftMenuPage() {
         <div className="relative mx-auto w-full max-w-5xl px-5 pb-14 pt-32 sm:px-8 sm:pb-20">
           <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-soft-gold/50 bg-soft-night/70 px-4 py-2 text-xs font-bold text-soft-gold backdrop-blur"><span className="size-2 animate-pulse rounded-full bg-soft-accent" />20s SPECIALTY COFFEE</div>
           <h1 className="max-w-3xl text-5xl font-extrabold leading-tight sm:text-7xl">20s Coffee</h1>
-          <p className="mt-3 max-w-xl text-lg text-soft-muted sm:text-xl">{ar ? "لحظتك الهادئة تبدأ من أول رشفة." : "Your calm moment starts with the first sip."}</p>
+          <p className="mt-3 max-w-xl text-lg text-soft-muted sm:text-xl">{ar ? "حيث القهوة الحلوة تقابل أحلى السهرات 🤎" : "Where good coffee meets unforgettable nights 🤎"}</p>
           <Button onClick={browse} size="lg" className="mt-8 bg-soft-accent text-soft-accent-foreground shadow-soft-glow hover:bg-soft-accent/90"><Coffee className="size-5" />{ar ? "تصفح قائمة المشروبات والمأكولات" : "Browse drinks & food"}<ChevronDown className="size-5" /></Button>
         </div>
       </section>
@@ -194,7 +194,7 @@ function SoftMenuPage() {
           {visible.length === 0 && <div className="py-20 text-center text-soft-muted">{ar ? "لا توجد نتائج مطابقة لبحثك." : "No matching items."}</div>}
         </div>
       </section>
-      <footer className="border-t border-soft-border px-5 py-10 text-center"><p className="font-display text-xl font-bold text-soft-gold">20s SPECIALTY COFFEE</p><p className="mt-2 text-xs text-soft-muted">{ar ? "الأسعار بالجنيه المصري" : "Prices in Egyptian pounds"}</p></footer>
+      <footer className="border-t border-soft-border px-5 py-10 text-center"><p className="font-display text-xl font-bold text-soft-gold">20s SPECIALTY COFFEE</p><p className="mt-1 text-sm text-soft-foreground">{ar ? "المنيا الجديدة — الكورنيش السياحي" : "New Minya — Tourist Corniche"}</p><a href="https://www.instagram.com/20s.specialty.coffee/" target="_blank" rel="noreferrer" className="mt-3 inline-block rounded-full border border-soft-gold/50 px-4 py-1.5 text-xs font-bold text-soft-gold hover:bg-soft-surface">@20s.specialty.coffee</a><p className="mt-3 text-xs text-soft-muted">{ar ? "الأسعار بالجنيه المصري" : "Prices in Egyptian pounds"}</p></footer>
       <MenuMusic ar={ar} src={media.music} />
     </main>
   );
