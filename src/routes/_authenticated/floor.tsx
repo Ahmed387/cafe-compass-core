@@ -177,7 +177,10 @@ function FloorPage() {
       seated: s ? castFor(s.id, s.guests, CAST.length) : [],
       leaving: gone && showLeaving ? castFor(gone.id, gone.guests, CAST.length) : [],
       leavingId: gone?.id ?? null,
-      total: s ? formatMoney(sessionTotal(s.lines ?? []), "EGP", lang) : null,
+      total:
+        s && (s.lines ?? []).length > 0
+          ? formatMoney(sessionTotal(s.lines ?? []), "EGP", lang)
+          : null,
       minutes: s ? minutesSince(s.opened_at, now) : null,
       stage: s ? tableStage(s) : null,
       round: s?.rounds ?? 0,
@@ -228,6 +231,9 @@ function FloorPage() {
         canTap={canOrder && !openTable.isPending}
         tables={hallTables}
         onTap={(t) => (t.id ? setBillLabel(t.label) : openTable.mutate(t.label))}
+        onQuickPay={(t) =>
+          void navigate({ to: "/pos", search: { table: t.label, checkout: 1 } as never })
+        }
       />
 
       {/* tap a busy table: its bill, with order more / close and take payment right there */}

@@ -1,4 +1,5 @@
-import type { CSSProperties, KeyboardEvent, ReactElement } from "react";
+import { useEffect, useRef, useState } from "react";
+import type { CSSProperties, KeyboardEvent, PointerEvent, ReactElement } from "react";
 
 import { CAST } from "@/components/floor/FloorGuest";
 import type { TableStage } from "@/lib/floor";
@@ -337,13 +338,47 @@ export function FloorHall({
   tables,
   canTap,
   onTap,
+  onQuickPay,
   ar,
 }: {
   tables: HallTable[];
   canTap: boolean;
   onTap: (t: HallTable) => void;
+  /** Rest the mouse on a busy table (or long-press it on a tablet) for a one-tap "close & pay". */
+  onQuickPay?: ((t: HallTable) => void) | undefined;
   ar: boolean;
 }) {
+  // The busy table showing the quick "close & pay" card.
+  const [peek, setPeek] = useState<string | null>(null);
+  const leaveTimer = useRef<number | undefined>(undefined);
+  const pressTimer = useRef<number | undefined>(undefined);
+  const longPressed = useRef(false);
+  useEffect(
+    () => () => {
+      window.clearTimeout(leaveTimer.current);
+      window.clearTimeout(pressTimer.current);
+    },
+    [],
+  );
+  const canPeek = (t: HallTable) => Boolean(canTap && onQuickPay && t.id && t.total);
+  const showPeek = (t: HallTable) => {
+    window.clearTimeout(leaveTimer.current);
+    setPeek(canPeek(t) ? t.label : null);
+  };
+  const hidePeekSoon = () => {
+    window.clearTimeout(leaveTimer.current);
+    leaveTimer.current = window.setTimeout(() => setPeek(null), 400);
+  };
+  const pressStart = (t: HallTable) => (e: PointerEvent) => {
+    if (e.pointerType === "mouse" || !canPeek(t)) return;
+    longPressed.current = false;
+    window.clearTimeout(pressTimer.current);
+    pressTimer.current = window.setTimeout(() => {
+      longPressed.current = true;
+      setPeek(t.label);
+    }, 450);
+  };
+  const pressEnd = () => window.clearTimeout(pressTimer.current);
   const L = layout(tables.length);
   const { iso, W, D, cols, width, height } = L;
   const barBusy = tables.some((t) => t.stage === "preparing");
@@ -715,8 +750,22 @@ export function FloorHall({
                     ? `ترابيزة ${t.label}: اضغط عشان تقعّد زباين`
                     : `Table ${t.label}: tap to seat guests`
               }
-              onClick={() => tap(t)}
+              onClick={() => {
+                // A long-press opened the quick card; don't also open the bill.
+                if (longPressed.current) {
+                  longPressed.current = false;
+                  return;
+                }
+                tap(t);
+              }}
               onKeyDown={onKey(t)}
+              onMouseEnter={() => showPeek(t)}
+              onMouseLeave={hidePeekSoon}
+              onPointerDown={pressStart(t)}
+              onPointerUp={pressEnd}
+              onPointerCancel={pressEnd}
+              onPointerLeave={pressEnd}
+              onContextMenu={(e) => canPeek(t) && e.preventDefault()}
             >
               <ellipse cx="0" cy="4" rx="96" ry="48" fill="url(#iso-rug)" />
               <ellipse className="iso-hit" cx="0" cy="-10" rx="92" ry="62" fill="transparent" />
@@ -900,6 +949,47 @@ export function FloorHall({
           <Waiter tray />
         </g>
       </svg>
+
+      {/* quick close & pay: shows while the mouse rests on a busy table (long-press on tablets) */}
+      {(() => {
+        const hit = order.find((o) => o.t.label === peek);
+        if (!hit || !onQuickPay || !canPeek(hit.t)) return null;
+        const c = iso(hit.p.x, hit.p.y);
+        return (
+          <div
+            className="iso-peek"
+            dir={ar ? "rtl" : "ltr"}
+            style={{ left: `${(c.x / width) * 100}%`, top: `${((c.y - 70) / height) * 100}%` }}
+            onMouseEnter={() => window.clearTimeout(leaveTimer.current)}
+            onMouseLeave={hidePeekSoon}
+          >
+            <div className="iso-peek-head">
+              <span>
+                {ar ? "ترابيزة" : "Table"} <b>{hit.t.label}</b>
+              </span>
+              <button
+                type="button"
+                className="iso-peek-x"
+                aria-label={ar ? "اقفل" : "Close"}
+                onClick={() => setPeek(null)}
+              >
+                ✕
+              </button>
+            </div>
+            <div className="iso-peek-total">{hit.t.total}</div>
+            <button
+              type="button"
+              className="iso-peek-pay"
+              onClick={() => {
+                setPeek(null);
+                onQuickPay(hit.t);
+              }}
+            >
+              {ar ? "اقفل الحساب واقبض 💵" : "Close & pay 💵"}
+            </button>
+          </div>
+        );
+      })()}
     </div>
   );
 }
@@ -922,6 +1012,18 @@ function Plant({ at, tall = false }: { at: Pt; tall?: boolean }) {
 }
 
 const ISO_CSS = `
+.iso-peek { position: absolute; z-index: 5; transform: translate(-50%, -100%); min-width: 190px; padding: 10px 12px 12px;
+  border-radius: 16px; background: #fffaf0; color: #3b2416; box-shadow: 0 14px 30px -10px rgba(0,0,0,.6);
+  font-family: system-ui, sans-serif; animation: iso-peek .18s ease-out both; }
+.iso-peek::after { content: ""; position: absolute; left: 50%; bottom: -7px; width: 14px; height: 14px; background: #fffaf0;
+  transform: translateX(-50%) rotate(45deg); }
+@keyframes iso-peek { from { opacity: 0; transform: translate(-50%, -90%) } to { opacity: 1; transform: translate(-50%, -100%) } }
+.iso-peek-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; }
+.iso-peek-x { border: 0; background: transparent; color: #9a7b63; font-size: 14px; cursor: pointer; padding: 2px 4px; }
+.iso-peek-total { font-size: 24px; font-weight: 900; color: #7a2e0e; margin: 2px 0 8px; text-align: center; }
+.iso-peek-pay { position: relative; z-index: 1; width: 100%; border: 0; border-radius: 12px; padding: 10px 12px; cursor: pointer;
+  background: #16a34a; color: #fff; font-weight: 800; font-size: 15px; }
+.iso-peek-pay:hover { background: #15803d; }
 .iso-hall { position: relative; width: 100%; border-radius: 1.5rem; overflow: hidden;
   background: radial-gradient(ellipse at 50% 0%, #3b2414, #1c1009 75%); box-shadow: 0 24px 48px -24px rgba(0,0,0,.7); }
 .iso-hall svg { display: block; }
