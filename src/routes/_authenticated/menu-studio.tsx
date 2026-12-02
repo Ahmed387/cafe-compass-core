@@ -163,6 +163,27 @@ function MenuPage() {
     onError: (error) => toast.error(friendlyError(error, lang)),
   });
 
+  // Owner edits a sale price straight from the table; the QR menu and the cashier read the same row.
+  const updatePrice = useMutation({
+    mutationFn: async (input: { id: string; price: number }) => {
+      const { error } = await supabase.from("products").update({ base_price: input.price }).eq("id", input.id);
+      if (error) throw error;
+      await supabase.rpc("log_audit", {
+        _action: "product.price_change",
+        _module: "products",
+        _entity_type: "products",
+        _entity_id: input.id,
+        _new_values: { base_price: input.price },
+      });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["products"] });
+      queryClient.invalidateQueries({ queryKey: ["pos-products"] });
+      toast.success(tr("تم حفظ السعر. هيظهر في الكاشير والـ QR فوراً.", "Price saved. The cashier and QR menu show it now."));
+    },
+    onError: (error) => toast.error(friendlyError(error, lang)),
+  });
+
   const toggleProduct = useMutation({
     mutationFn: async (product: { id: string; is_available: boolean }) => {
       const { error } = await supabase
@@ -225,7 +246,7 @@ function MenuPage() {
       />
 
       <div className="mt-4 space-y-4">
-        <div className="grid gap-3 sm:grid-cols-3">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {[
             {
               icon: "📦",
@@ -238,6 +259,12 @@ function MenuPage() {
               label: tr("أصناف بحاجة لوصفة", "Products needing a recipe"),
               value: (products.data ?? []).filter((p) => !hasRecipe(p.id)).length,
               tone: "text-rose-600 dark:text-rose-400",
+            },
+            {
+              icon: "💲",
+              label: tr("أصناف ناقصة سعر", "Products without a price"),
+              value: (products.data ?? []).filter((p) => Number(p.base_price) <= 0).length,
+              tone: "text-amber-600 dark:text-amber-400",
             },
             {
               icon: "🌐",
@@ -300,10 +327,30 @@ function MenuPage() {
                     <TableCell className="text-muted-foreground">
                       {product.categories ? label(product.categories) : "—"}
                     </TableCell>
-                    <TableCell>{formatMoney(Number(product.base_price), "EGP", lang)}</TableCell>
+                    <TableCell>
+                      {canEdit ? (
+                        <InlinePrice
+                          price={Number(product.base_price)}
+                          label={label(product)}
+                          ar={lang === "ar"}
+                          onSave={(price) => updatePrice.mutateAsync({ id: product.id, price })}
+                        />
+                      ) : (
+                        formatMoney(Number(product.base_price), "EGP", lang)
+                      )}
+                      {Number(product.base_price) <= 0 && (
+                        <Badge variant="destructive" className="ms-2">{tr("ناقص سعر", "No price")}</Badge>
+                      )}
+                    </TableCell>
                     {canViewCost && (
                       <TableCell className="text-muted-foreground">
                         {formatMoney(costOf(product.id), "EGP", lang)}
+                        {Number(product.base_price) > 0 && costOf(product.id) > 0 && (
+                          <span className="block text-[11px]">
+                            {tr("ربح", "Margin")} {formatMoney(Number(product.base_price) - costOf(product.id), "EGP", lang)} ·{" "}
+                            {Math.round(((Number(product.base_price) - costOf(product.id)) / Number(product.base_price)) * 100)}%
+                          </span>
+                        )}
                       </TableCell>
                     )}
                     <TableCell className="text-muted-foreground">
@@ -519,5 +566,59 @@ function productMatches(
       name_ar: `${product.name_ar ?? ""} ${product.categories?.name_ar ?? ""}`,
     },
     query,
+  );
+}
+
+/** A sale price the owner can type over; saves on Enter or when the field loses focus. */
+function InlinePrice({
+  price,
+  label,
+  ar,
+  onSave,
+}: {
+  price: number;
+  label: string;
+  ar: boolean;
+  onSave: (price: number) => Promise<unknown>;
+}) {
+  const [value, setValue] = useState(String(price));
+  const [saving, setSaving] = useState(false);
+  const [shown, setShown] = useState(price);
+  if (shown !== price) {
+    setShown(price);
+    setValue(String(price));
+  }
+  const commit = async () => {
+    const next = Number(value);
+    if (!Number.isFinite(next) || next < 0 || next === price) {
+      setValue(String(price));
+      return;
+    }
+    setSaving(true);
+    try {
+      await onSave(next);
+    } catch {
+      setValue(String(price));
+    } finally {
+      setSaving(false);
+    }
+  };
+  return (
+    <Input
+      type="number"
+      inputMode="decimal"
+      min={0}
+      step="0.5"
+      value={value}
+      disabled={saving}
+      onChange={(e) => setValue(e.target.value)}
+      onBlur={() => void commit()}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+        if (e.key === "Escape") setValue(String(price));
+      }}
+      aria-label={ar ? `سعر ${label}` : `Price of ${label}`}
+      className="h-8 w-24 tabular-nums"
+    />
   );
 }
