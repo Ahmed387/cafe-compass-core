@@ -314,6 +314,8 @@ function OffersPage() {
   const saving = Math.max(0, base - offerPrice);
   const savingPct = base > 0 ? (saving / base) * 100 : 0;
   const belowFloor = !advisor.data || offerPrice <= 0 || offerPrice < safeFloor;
+  /** An offer must be cheaper than the normal price, or the cashier just charges the menu price. */
+  const notCheaper = Boolean(advisor.data) && base > 0 && offerPrice >= base;
 
   // The price field is fully user-owned; the suggestion is applied only via its explicit button.
 
@@ -1100,7 +1102,13 @@ function OffersPage() {
             </div>
 
             {advisor.data && offerPrice > 0 ? (
-              belowFloor ? (
+              notCheaper ? (
+                <p className="rounded-md bg-destructive/10 p-2 text-xs font-bold text-destructive">
+                  {lang === "ar"
+                    ? `سعر العرض لازم يكون أقل من السعر العادي (${money(base)})، وإلا مش هيبقى عرض.`
+                    : `The offer price must be below the normal price (${money(base)}).`}
+                </p>
+              ) : belowFloor ? (
                 <p className="rounded-md bg-destructive/10 p-2 text-xs font-bold text-destructive">
                   {t("off.unsafeBadge")}
                 </p>
@@ -1133,7 +1141,7 @@ function OffersPage() {
             </Button>
             <Button
               onClick={() => save.mutate()}
-              disabled={save.isPending || !canManage || belowFloor || !title.trim()}
+              disabled={save.isPending || !canManage || belowFloor || notCheaper || !title.trim()}
             >
               {t("common.save")}
             </Button>

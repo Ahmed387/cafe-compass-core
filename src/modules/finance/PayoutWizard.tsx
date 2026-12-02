@@ -20,7 +20,7 @@ import { monthLabel } from "@/core/finance/salary-month";
 type Lang = "ar" | "en";
 
 const CHECK_TEXT: Record<keyof PayoutPreview["checks"], { ar: string; en: string }> = {
-  range_valid: { ar: "الفترة بتنتهي النهارده أو قبله", en: "Range ends today or earlier" },
+  range_valid: { ar: "الفترة لازم تخلص امبارح أو قبله (النهارده لسه مخلصش)", en: "Range must end yesterday or earlier (today is not over)" },
   no_overlap: { ar: "الأيام دي متوزعش أرباحها قبل كده", en: "These days were never paid out before" },
   no_open_shifts: { ar: "مفيش وردية مفتوحة في الفترة", en: "No open shift in the range" },
   no_open_orders: { ar: "مفيش طلبات متدفعتش في الفترة", en: "No unpaid orders in the range" },
@@ -64,7 +64,7 @@ export function PayoutWizard({
 
   const [step, setStep] = useState(1);
   const [from, setFrom] = useState(defaultFrom);
-  const suggestedTo = defaultTo ?? (yesterday < defaultFrom ? businessToday() : yesterday);
+  const suggestedTo = defaultTo ?? yesterday;
   const [to, setTo] = useState(suggestedTo);
   const [fundOn, setFundOn] = useState(false);
   const [fundText, setFundText] = useState("0");
@@ -152,7 +152,7 @@ export function PayoutWizard({
               </div>
               <div className="space-y-1">
                 <Label htmlFor="po-to">{ar ? "لحد يوم" : "To"}</Label>
-                <Input id="po-to" type="date" value={to} min={from} max={businessToday()} onChange={(e) => setTo(e.target.value)} />
+                <Input id="po-to" type="date" value={to} min={from} max={yesterday} onChange={(e) => setTo(e.target.value)} />
               </div>
             </div>
             <div className="flex flex-wrap gap-2">
@@ -174,7 +174,7 @@ export function PayoutWizard({
                 variant="outline"
                 onClick={() => {
                   setFrom(defaultFrom);
-                  setTo(yesterday < defaultFrom ? businessToday() : yesterday);
+                  setTo(yesterday);
                 }}
               >
                 {ar ? "من بعد آخر توزيع لحد امبارح" : "Since the last payout"}

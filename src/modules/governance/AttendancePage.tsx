@@ -66,7 +66,12 @@ export function AttendancePage() {
     queryFn: async () => {
       const { data, error } = await supabase.from("user_profiles").select("id, display_name, first_name, last_name, employee_code").eq("is_active", true).order("first_name");
       if (error) throw error;
-      return (data ?? []) as StaffRow[];
+      // Owners and partners who don't work in the café are not on the board (same rule as payroll).
+      const rpc = supabase.rpc.bind(supabase) as unknown as (fn: string) => Promise<{ data: unknown; error: Error | null }>;
+      const ids = await rpc("attendance_staff_ids");
+      if (ids.error) return (data ?? []) as StaffRow[];
+      const keep = new Set(((ids.data ?? []) as Array<string | { attendance_staff_ids: string }>).map((r) => (typeof r === "string" ? r : r.attendance_staff_ids)));
+      return ((data ?? []) as StaffRow[]).filter((p) => keep.has(p.id));
     },
   });
   const monthRecords = useQuery({

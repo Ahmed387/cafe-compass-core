@@ -133,6 +133,24 @@ async function loadMe(): Promise<Me | null> {
     supabase.from("user_nav_overrides").select("path, visible").eq("profile_id", profile.id),
   ]);
 
+  // Per-account overrides (e.g. one partner allowed to see shifts) win over the roles.
+  const { data: permOverrides } = await (
+    supabase.from as unknown as (t: string) => {
+      select: (c: string) => {
+        eq: (
+          k: string,
+          v: string,
+        ) => Promise<{ data: Array<{ permission_key: string; allowed: boolean }> | null }>;
+      };
+    }
+  )("user_permission_overrides")
+    .select("permission_key, allowed")
+    .eq("profile_id", profile.id);
+  for (const o of permOverrides ?? []) {
+    if (o.allowed) permissions.add(o.permission_key);
+    else permissions.delete(o.permission_key);
+  }
+
   return {
     profile: profile as Me["profile"],
     company: (company ?? null) as Company | null,

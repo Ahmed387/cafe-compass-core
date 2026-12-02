@@ -1,3 +1,4 @@
+import { useReasonPrompt } from "@/components/ReasonPrompt";
 import { searchKey } from "@/lib/item-search";
 import { InfoTip } from "@/components/shared/InfoTip";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -174,9 +175,11 @@ export function WarehousePage() {
     onError: (e) => toast.error(friendlyError(e)),
   });
 
+  const { ask, dialog } = useReasonPrompt();
   const decide = useMutation({
     mutationFn: async (v: { id: string; approve: boolean }) => {
-      const reason = v.approve ? null : (window.prompt("سبب الرفض؟") ?? "");
+      const reason = v.approve ? null : await ask({ title: "رفض طلب التحويل", destructive: true, confirmLabel: "ارفض" });
+      if (!v.approve && reason === null) throw new Error("cancelled");
       const { error } = await supabase.rpc("decide_stock_transfer", {
         _id: v.id,
         _approve: v.approve,
@@ -188,7 +191,7 @@ export function WarehousePage() {
       toast.success(v.approve ? "تم التحويل إلى البار" : "تم رفض الطلب");
       refresh();
     },
-    onError: (e) => toast.error(friendlyError(e)),
+    onError: (e) => { if ((e as Error).message !== "cancelled") toast.error(friendlyError(e)); },
   });
 
   const setMin = useMutation({
@@ -220,6 +223,7 @@ export function WarehousePage() {
 
   return (
     <div dir="rtl" className="space-y-6">
+      {dialog}
       <PageHeader
         title="المخزن الكبير ومخزن الكافيه"
         description="البضاعة بتتخزن في المخزن الكبير، والبيع بيخصم من مخزن الكافيه (البار). حوّل للكافيه كل يوم بزرار «اقترح الكميات»."
