@@ -11,12 +11,16 @@ import terrace from "@/assets/venue/terrace.jpg";
 import { MenuMusic } from "@/components/menu/MenuMusic";
 import { formatMoney } from "@/lib/format";
 import { CAN_SURCHARGE, softOpeningImage } from "@/lib/soft-opening-catalog";
-import { getMenuOffers, getQrMenuCatalog } from "@/lib/soft-opening.functions";
+import { getMenuMedia, getMenuOffers, getQrMenuCatalog } from "@/lib/soft-opening.functions";
 
 export const Route = createFileRoute("/menu")({
   loader: async () => {
-    const [categories, offers] = await Promise.all([getQrMenuCatalog(), getMenuOffers().catch(() => [])]);
-    return { categories, offers };
+    const [categories, offers, media] = await Promise.all([
+      getQrMenuCatalog(),
+      getMenuOffers().catch(() => []),
+      getMenuMedia().catch(() => ({ music: null, backgrounds: [] as string[] })),
+    ]);
+    return { categories, offers, media };
   },
   head: () => ({
     meta: [
@@ -47,7 +51,12 @@ const VENUE_PHOTOS = [
 const SLIDE_MS = 7000;
 
 /** Cinematic hero: each venue photo drifts right to left, then cross-fades to the next. */
-function VenueSlideshow({ ar }: { ar: boolean }) {
+function VenueSlideshow({ ar, uploaded }: { ar: boolean; uploaded: string[] }) {
+  // The owner's uploaded backgrounds come first; the built-in venue photos follow.
+  const photos = useMemo(
+    () => [...uploaded.map((src) => ({ src, ar: "20s Specialty Coffee", en: "20s Specialty Coffee" })), ...VENUE_PHOTOS],
+    [uploaded],
+  );
   const [index, setIndex] = useState(0);
   // The outgoing photo keeps drifting while it fades, so it never snaps back.
   const [prev, setPrev] = useState(-1);
@@ -56,14 +65,14 @@ function VenueSlideshow({ ar }: { ar: boolean }) {
     const id = window.setInterval(() => {
       setIndex((i) => {
         setPrev(i);
-        return (i + 1) % VENUE_PHOTOS.length;
+        return (i + 1) % photos.length;
       });
     }, SLIDE_MS);
     return () => window.clearInterval(id);
-  }, []);
+  }, [photos.length]);
   return (
     <div className="absolute inset-0 overflow-hidden" aria-roledescription="carousel">
-      {VENUE_PHOTOS.map((photo, i) => (
+      {photos.map((photo, i) => (
         <img
           key={photo.src}
           src={photo.src}
@@ -99,7 +108,7 @@ function VenueStrip({ ar }: { ar: boolean }) {
 }
 
 function SoftMenuPage() {
-  const { categories, offers } = Route.useLoaderData();
+  const { categories, offers, media } = Route.useLoaderData();
   const [query, setQuery] = useState("");
   const [lang, setLang] = useState<"ar" | "en">("ar");
   const ar = lang === "ar";
@@ -125,7 +134,7 @@ function SoftMenuPage() {
   return (
     <main dir={ar ? "rtl" : "ltr"} className="soft-menu-theme min-h-screen bg-soft-night text-soft-foreground">
       <section className="relative flex min-h-[92svh] items-end overflow-hidden">
-        <VenueSlideshow ar={ar} />
+        <VenueSlideshow ar={ar} uploaded={media.backgrounds} />
         <div className="absolute inset-0 bg-soft-hero" />
         <div className="soft-menu-shimmer absolute inset-0" aria-hidden />
         <Button size="sm" variant="outline" onClick={() => setLang(ar ? "en" : "ar")} className="absolute end-4 top-4 z-10 border-soft-gold/50 bg-soft-night/70 text-soft-gold backdrop-blur hover:bg-soft-surface"><Languages className="size-4" />{ar ? "English" : "العربية"}</Button>
@@ -186,7 +195,7 @@ function SoftMenuPage() {
         </div>
       </section>
       <footer className="border-t border-soft-border px-5 py-10 text-center"><p className="font-display text-xl font-bold text-soft-gold">20s SPECIALTY COFFEE</p><p className="mt-2 text-xs text-soft-muted">{ar ? "الأسعار بالجنيه المصري" : "Prices in Egyptian pounds"}</p></footer>
-      <MenuMusic ar={ar} />
+      <MenuMusic ar={ar} src={media.music} />
     </main>
   );
 }

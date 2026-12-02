@@ -26,13 +26,36 @@ function writePref(value: "on" | "off") {
  * the visitor touches the page, so it starts on the first tap (unless they turned
  * it off before) and can be paused or muted from the floating control.
  */
-export function MenuMusic({ ar }: { ar: boolean }) {
-  const music = useRef<AmbientMusic | null>(null);
+/** The owner's uploaded track, looped; same controls as the generated music. */
+class TrackMusic {
+  private audio: HTMLAudioElement;
+  constructor(src: string) {
+    this.audio = new Audio(src);
+    this.audio.loop = true;
+    this.audio.volume = 0.55;
+  }
+  async start() {
+    await this.audio.play();
+  }
+  stop() {
+    this.audio.pause();
+  }
+  setMuted(muted: boolean) {
+    this.audio.muted = muted;
+  }
+  dispose() {
+    this.audio.pause();
+    this.audio.src = "";
+  }
+}
+
+export function MenuMusic({ ar, src = null }: { ar: boolean; src?: string | null }) {
+  const music = useRef<AmbientMusic | TrackMusic | null>(null);
   const [playing, setPlaying] = useState(false);
   const [muted, setMuted] = useState(false);
 
   const play = async () => {
-    music.current ??= new AmbientMusic();
+    music.current ??= src ? new TrackMusic(src) : new AmbientMusic();
     try {
       await music.current.start();
       music.current.setMuted(muted);
