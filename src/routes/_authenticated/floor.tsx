@@ -4,7 +4,8 @@ import { Armchair, Clock, Minus, Plus, Receipt, Settings2, UtensilsCrossed } fro
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
-import { CAST, FLOOR_GUEST_CSS, FloorGuest } from "@/components/floor/FloorGuest";
+import { CafeTable } from "@/components/floor/CafeTable";
+import { CAST, FLOOR_GUEST_CSS } from "@/components/floor/FloorGuest";
 import { NoPermission, PageHeader } from "@/components/layout/AppShell";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
@@ -215,25 +216,30 @@ function FloorPage() {
                   )}
                 </div>
 
-                {/* the table and its guests */}
-                <div className="relative mx-auto my-2 flex h-[70px] w-full items-end justify-center">
-                  {/* the table top carries its name, in front of the guests sitting at it */}
-                  <div className="absolute bottom-0 z-20 flex h-7 w-28 items-center justify-center rounded-[50%] bg-gradient-to-b from-amber-600 to-amber-900 shadow-lg">
-                    <span className="max-w-[6rem] truncate text-sm font-black tracking-wide text-amber-50 drop-shadow">
-                      {label}
-                    </span>
-                  </div>
-                  <div className="relative z-10 flex -space-x-2 rtl:space-x-reverse">
-                    {s &&
-                      castFor(s.id, s.guests, CAST.length).map((c, i) => (
-                        <FloorGuest key={`${s.id}-${i}`} index={c} state="in" delay={i * 180} />
-                      ))}
-                    {showLeaving &&
-                      castFor(gone.id, gone.guests, CAST.length).map((c, i) => (
-                        <FloorGuest key={`${gone.id}-${i}`} index={c} state="out" delay={i * 150} />
-                      ))}
-                  </div>
-                </div>
+                {/* the table itself: tap it to seat guests, or to add to their order */}
+                <CafeTable
+                  label={label}
+                  busy={Boolean(s)}
+                  seated={s ? castFor(s.id, s.guests, CAST.length) : []}
+                  leaving={showLeaving ? castFor(gone.id, gone.guests, CAST.length) : []}
+                  seatedKey={s?.id ?? label}
+                  leavingKey={gone?.id ?? `${label}-out`}
+                  disabled={!canOrder || openTable.isPending}
+                  hint={
+                    s
+                      ? ar
+                        ? `ترابيزة ${label}: اضغط لطلب جديد`
+                        : `Table ${label}: tap to order`
+                      : ar
+                        ? `ترابيزة ${label}: اضغط عشان تقعّد زباين وتاخد الطلب`
+                        : `Table ${label}: tap to seat guests and order`
+                  }
+                  onTap={() =>
+                    s
+                      ? void navigate({ to: "/pos", search: { table: label } as never })
+                      : openTable.mutate(label)
+                  }
+                />
 
                 {s ? (
                   <>
