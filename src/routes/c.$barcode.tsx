@@ -33,6 +33,10 @@ type CardData = {
   target_amount: number;
   reward_amount: number;
   to_next_reward: number;
+  points_enabled?: boolean;
+  points_balance?: number;
+  points_per_reward?: number;
+  points_mode?: "item" | "visit";
 };
 
 function CustomerCardPage() {
@@ -70,10 +74,12 @@ function CustomerCardPage() {
             <p className="font-mono text-sm text-muted-foreground">{d.code}</p>
           </CardHeader>
           <CardContent className="space-y-4">
-            <div className="rounded-lg border border-border p-4 text-center">
-              <p className="text-4xl font-extrabold tabular-nums">{formatMoney(d.wallet_balance, "EGP", "ar")}</p>
-              <p className="text-sm text-muted-foreground">رصيد الكاش باك / Cashback balance</p>
-            </div>
+            {(d.cashback_enabled || Number(d.wallet_balance) > 0) && (
+              <div className="rounded-lg border border-border p-4 text-center">
+                <p className="text-4xl font-extrabold tabular-nums">{formatMoney(d.wallet_balance, "EGP", "ar")}</p>
+                <p className="text-sm text-muted-foreground">رصيد الكاش باك / Cashback balance</p>
+              </div>
+            )}
             {d.cashback_enabled && target > 0 && (
               <div className="space-y-2 rounded-lg bg-muted/60 p-3 text-sm">
                 <p>
@@ -83,6 +89,30 @@ function CustomerCardPage() {
                 <p className="text-muted-foreground">فاضل {formatMoney(d.to_next_reward, "EGP", "ar")} للمكافأة الجاية</p>
               </div>
             )}
+            {d.points_enabled && Number(d.points_per_reward ?? 0) > 0 && (() => {
+              const per = Number(d.points_per_reward);
+              const have = Number(d.points_balance ?? 0);
+              const shown = have % per === 0 && have > 0 ? per : have % per;
+              const ready = Math.floor(have / per);
+              return (
+                <div className="space-y-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm">
+                  <p className="font-bold">👑 النقاط الملكية</p>
+                  <p className="text-2xl font-extrabold tabular-nums">معاك {shown} من {per}</p>
+                  <div className="flex flex-wrap gap-1" aria-hidden>
+                    {Array.from({ length: per }, (_, i) => (
+                      <span key={i} className={i < shown ? "size-5 rounded-full bg-amber-500" : "size-5 rounded-full border border-amber-500/50"} />
+                    ))}
+                  </div>
+                  <p className="text-muted-foreground">
+                    {ready > 0
+                      ? `عندك ${ready} مشروب ببلاش، قول للكاشير وإنت بتطلب.`
+                      : `فاضل ${per - shown} ${d.points_mode === "visit" ? "زيارة" : "منتج"} وتاخد مشروب ببلاش.`}
+                  </p>
+                </div>
+              );
+            })()}
+            <p className="text-center text-sm text-muted-foreground">عدد زياراتك: <b className="tabular-nums text-foreground">{d.visits}</b></p>
+            <p className="text-center text-xs text-muted-foreground">قول رقم موبايلك للكاشير مع كل طلب عشان يتحسبلك.</p>
             {bars && <img src={bars} alt={d.barcode} className="mx-auto w-full max-w-xs" />}
           </CardContent>
         </Card>
