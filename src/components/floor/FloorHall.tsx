@@ -4,9 +4,10 @@ import type { CSSProperties, KeyboardEvent, PointerEvent, ReactElement } from "r
 import type { TableStage } from "@/lib/floor";
 
 /**
- * The café as a living isometric scene, like a cosy management game: two walls with windows, the
- * 20s sign and the coffee bar, warm pendant lights pooling on a wooden floor, and every table in
- * place with its chairs. Original anime guests sit, chat, laugh and sip; a waiter does rounds.
+ * The café as a living isometric scene in a warm, hand-painted anime look: tall sunlit windows full
+ * of greenery, dark walnut panelling with the gold 20s sign, a long wooden bar with brass lamps and
+ * a pastry case, honey-coloured plank floor in golden afternoon light, and every table in place
+ * with its chairs. Original anime guests sit, chat, laugh and sip; a waiter does rounds.
  * Each table tells its order's story: a waiter takes the order (بيطلبوا) → the ticket flies to
  * the bar (بيتحضّر) → the bar taps "تم التسليم" and the waiter brings the tray → paid, they leave.
  * One SVG drawn in code: no images to load, sharp on any screen, light on the cashier's tablet.
@@ -88,9 +89,9 @@ function IsoBox({
   );
 }
 
-// ---- people (style B: cosy café game, chibi proportions, soft outlines)
+// ---- people (warm hand-painted anime: natural proportions, fine dark-brown lines)
 
-const INK = "#5a3b2b"; // the outline colour for everything drawn in the scene
+const INK = "#3a2417"; // the outline colour for everything drawn in the scene
 
 type Look = {
   hair: string;
@@ -105,83 +106,87 @@ type Look = {
 
 /** Eight original regulars made for 20s (not from any show or game). */
 const LOOKS: Look[] = [
+  // auburn hair, cream knit
   {
-    hair: "#f08aa8",
-    shine: "#ffd0dc",
-    eye: "#7b4b9a",
-    skin: "#ffe4d2",
-    top: "#d9c6ec",
-    trim: "#fff",
+    hair: "#a8482a",
+    shine: "#e08a5c",
+    eye: "#6a3a1e",
+    skin: "#f6d6bd",
+    top: "#efe3cc",
+    trim: "#c9b48e",
     style: 0,
+  },
+  // black hair, charcoal shirt
+  {
+    hair: "#1d1716",
+    shine: "#5a4a44",
+    eye: "#3a2a22",
+    skin: "#efc9ab",
+    top: "#2f3137",
+    trim: "#5a5e66",
+    style: 1,
+  },
+  // chestnut hair, olive jacket
+  {
+    hair: "#5e3a22",
+    shine: "#9a6a44",
+    eye: "#4a2e1a",
+    skin: "#f2cfb2",
+    top: "#6b7445",
+    trim: "#e9dfc6",
+    style: 1,
+  },
+  // dark brown bob, navy cardigan, hair clip
+  {
+    hair: "#3b261b",
+    shine: "#7a5a46",
+    eye: "#3b261b",
+    skin: "#f4d3b9",
+    top: "#2e3c5a",
+    trim: "#efe6d2",
+    style: 2,
     acc: "clip",
   },
+  // honey blonde, mustard sweater
   {
-    hair: "#3a2b26",
-    shine: "#7d6255",
-    eye: "#4a3226",
-    skin: "#f7d3b8",
-    top: "#3c4f6e",
-    trim: "#e9e2d0",
-    style: 1,
-  },
-  {
-    hair: "#f3cf73",
-    shine: "#fff0c2",
-    eye: "#3f7f4f",
-    skin: "#ffe6d4",
-    top: "#e9b949",
-    trim: "#fff8e6",
+    hair: "#c79a52",
+    shine: "#efcf8c",
+    eye: "#5a4a2a",
+    skin: "#f7dcc4",
+    top: "#c08a2e",
+    trim: "#f2e6cc",
     style: 3,
-    acc: "bow",
   },
+  // black long hair, white blouse
   {
-    hair: "#7a4a2a",
-    shine: "#c48b5e",
-    eye: "#6a3d1e",
-    skin: "#f3c8a6",
-    top: "#f2ead8",
-    trim: "#7c9a6d",
-    style: 2,
-    acc: "beret",
-  },
-  {
-    hair: "#2c3e6e",
-    shine: "#6f85c4",
-    eye: "#2c3e6e",
-    skin: "#ffe4d2",
-    top: "#f4efe4",
-    trim: "#2c3e6e",
-    style: 0,
-    acc: "bow",
-  },
-  {
-    hair: "#d9d6d2",
-    shine: "#ffffff",
-    eye: "#5a6470",
-    skin: "#f7d3b8",
-    top: "#33363d",
-    trim: "#9aa0a8",
-    style: 1,
-  },
-  {
-    hair: "#c45a2c",
-    shine: "#f09a6c",
-    eye: "#7a3a18",
-    skin: "#ffe1cc",
-    top: "#7c9a6d",
-    trim: "#fff",
-    style: 3,
-    acc: "beret",
-  },
-  {
-    hair: "#1f1a1a",
-    shine: "#5d5352",
+    hair: "#231b1a",
+    shine: "#5d504c",
     eye: "#3a2a2a",
-    skin: "#d8a27e",
-    top: "#a5574a",
-    trim: "#f2ead8",
+    skin: "#f1cdb0",
+    top: "#f4efe6",
+    trim: "#b8a88a",
+    style: 0,
+  },
+  // brown hair with glasses, burgundy shirt
+  {
+    hair: "#4a2e20",
+    shine: "#86604a",
+    eye: "#3a2418",
+    skin: "#dcae8a",
+    top: "#7a3030",
+    trim: "#e7d9bf",
     style: 2,
     acc: "glasses",
+  },
+  // soft brown hair, sage hoodie
+  {
+    hair: "#6d4630",
+    shine: "#a8785a",
+    eye: "#4a2e1e",
+    skin: "#f3d0b4",
+    top: "#7d8f6a",
+    trim: "#efe6d2",
+    style: 1,
   },
 ];
 
@@ -232,10 +237,16 @@ function Eyes({ look, happy }: { look: Look; happy: boolean }) {
     <g className="iso-eyes">
       {[-6.5, 6.5].map((x) => (
         <g key={x} transform={`translate(${x} -44)`}>
-          <ellipse cx="0" cy="0" rx="3.6" ry="4.6" fill="#2d1f24" />
-          <ellipse cx="0" cy="2" rx="2.6" ry="2" fill={look.eye} opacity=".9" />
-          <circle cx="1.3" cy="-1.7" r="1.5" fill="#fff" />
-          <circle cx="-1.2" cy="1.8" r=".6" fill="#fff" />
+          <ellipse cx="0" cy=".6" rx="3" ry="3.8" fill="#2a1a14" />
+          <ellipse cx="0" cy="1.8" rx="2.2" ry="1.9" fill={look.eye} />
+          <circle cx="1.1" cy="-1" r="1.2" fill="#fff" />
+          <path
+            d="M-4.6 -2.8 Q0 -5.6 4.6 -2.8"
+            stroke="#2a1a14"
+            strokeWidth="1.6"
+            fill="none"
+            strokeLinecap="round"
+          />
         </g>
       ))}
     </g>
@@ -342,20 +353,27 @@ function Person({
   const happy = habit === 2; // the laughers close their eyes: ^ ^
   return (
     <g className={`iso-person habit-${habit}`}>
-      <ellipse cx="0" cy="1" rx="15" ry="5" fill="rgba(90,59,43,.22)" />
-      {/* a chunky sweater with a collar */}
+      <ellipse cx="0" cy="1" rx="15" ry="5" fill="rgba(40,22,10,.3)" />
+      {/* shoulders and torso */}
       <path
-        d="M-14 0 Q-16 -24 0 -29 Q16 -24 14 0 Z"
+        d="M-14 0 L-15.5 -25 Q-15 -33 -6 -35 L6 -35 Q15 -33 15.5 -25 L14 0 Z"
         fill={c.top}
         stroke={INK}
-        strokeWidth="1.3"
+        strokeWidth="1"
         strokeLinejoin="round"
       />
-      <path d="M4 -28 Q15 -23 13.5 -1 L6 -1 Q9 -15 4 -28 Z" fill="rgba(90,59,43,.14)" />
+      <path d="M5 -34 Q15 -31 15 -22 L14 -1 L6 -1 Q9 -18 5 -34 Z" fill="rgba(40,20,8,.22)" />
+      <path
+        d="M-14.6 -4 L-15.6 -25 Q-15 -32 -8 -34.4"
+        stroke="#ffd58a"
+        strokeWidth="1.6"
+        fill="none"
+        opacity=".55"
+      />
       {!back && (
         <>
           <path
-            d="M-6 -28 Q0 -21 6 -28 Q0 -24 -6 -28 Z"
+            d="M-5 -35 Q0 -29 5 -35 Q0 -32 -5 -35 Z"
             fill={c.trim}
             stroke={INK}
             strokeWidth="1"
@@ -393,60 +411,62 @@ function Person({
           <circle cx="7.5" cy="-10" r="3" fill={c.skin} stroke={INK} strokeWidth="1" />
         </g>
       )}
-      {/* head */}
-      <g className="iso-head">
-        <Hair look={c} back={back} />
-        {!back && (
-          <>
-            <rect x="-4" y="-33" width="8" height="6" rx="3" fill={c.skin} />
-            {/* round chibi face */}
-            <path
-              d="M-16 -48 Q-16 -64 0 -64 Q16 -64 16 -48 Q16 -35 8 -31 Q3 -29 0 -29 Q-3 -29 -8 -31 Q-16 -35 -16 -48 Z"
-              fill={c.skin}
-              stroke={INK}
-              strokeWidth="1.3"
-            />
-            <Eyes look={c} happy={happy} />
-            <ellipse cx="-10.5" cy="-37.5" rx="3.4" ry="1.8" fill="#ff8a95" opacity=".55" />
-            <ellipse cx="10.5" cy="-37.5" rx="3.4" ry="1.8" fill="#ff8a95" opacity=".55" />
-            {happy ? (
+      {/* head, smaller than a chibi's: natural anime proportions */}
+      <g transform="translate(0 -35) scale(.66) translate(0 29)">
+        <g className="iso-head">
+          <Hair look={c} back={back} />
+          {!back && (
+            <>
+              <rect x="-4" y="-33" width="8" height="6" rx="3" fill={c.skin} />
+              {/* round chibi face */}
               <path
-                className="iso-mouth"
-                d="M-3.5 -36 Q0 -30.5 3.5 -36 Z"
-                fill="#c4473f"
-                stroke={INK}
-                strokeWidth="1"
-                strokeLinejoin="round"
-              />
-            ) : (
-              <path
-                className="iso-mouth"
-                d="M-2.5 -35.5 Q0 -33 2.5 -35.5"
+                d="M-16 -48 Q-16 -64 0 -64 Q16 -64 16 -48 Q16 -35 8 -31 Q3 -29 0 -29 Q-3 -29 -8 -31 Q-16 -35 -16 -48 Z"
+                fill={c.skin}
                 stroke={INK}
                 strokeWidth="1.3"
+              />
+              <Eyes look={c} happy={happy} />
+              <ellipse cx="-10.5" cy="-37.5" rx="3.4" ry="1.6" fill="#f08a7a" opacity=".3" />
+              <ellipse cx="10.5" cy="-37.5" rx="3.4" ry="1.6" fill="#f08a7a" opacity=".3" />
+              {happy ? (
+                <path
+                  className="iso-mouth"
+                  d="M-3.5 -36 Q0 -30.5 3.5 -36 Z"
+                  fill="#c4473f"
+                  stroke={INK}
+                  strokeWidth="1"
+                  strokeLinejoin="round"
+                />
+              ) : (
+                <path
+                  className="iso-mouth"
+                  d="M-2.5 -35.5 Q0 -33 2.5 -35.5"
+                  stroke={INK}
+                  strokeWidth="1.3"
+                  fill="none"
+                  strokeLinecap="round"
+                />
+              )}
+              <path
+                d={HAIR_FRONT_PATH[c.style]}
+                fill={c.hair}
+                stroke={INK}
+                strokeWidth="1.3"
+                strokeLinejoin="round"
+              />
+              <path
+                d="M-10 -62 Q-4 -65.5 3 -64.5"
+                stroke={c.shine}
+                strokeWidth="2.6"
                 fill="none"
                 strokeLinecap="round"
+                opacity=".9"
               />
-            )}
-            <path
-              d={HAIR_FRONT_PATH[c.style]}
-              fill={c.hair}
-              stroke={INK}
-              strokeWidth="1.3"
-              strokeLinejoin="round"
-            />
-            <path
-              d="M-10 -62 Q-4 -65.5 3 -64.5"
-              stroke={c.shine}
-              strokeWidth="2.6"
-              fill="none"
-              strokeLinecap="round"
-              opacity=".9"
-            />
-            <Accessory look={c} />
-          </>
-        )}
-        {back && c.acc === "beret" && <Accessory look={c} />}
+              <Accessory look={c} />
+            </>
+          )}
+          {back && c.acc === "beret" && <Accessory look={c} />}
+        </g>
       </g>
     </g>
   );
@@ -460,9 +480,9 @@ function Waiter({ tray = false, pad = false }: { tray?: boolean; pad?: boolean }
       <rect
         className="iso-leg-a"
         x="-6.5"
-        y="-15"
+        y="-23"
         width="5.5"
-        height="15"
+        height="23"
         rx="2.7"
         fill="#2b2b33"
         stroke={INK}
@@ -471,111 +491,121 @@ function Waiter({ tray = false, pad = false }: { tray?: boolean; pad?: boolean }
       <rect
         className="iso-leg-b"
         x="1"
-        y="-15"
+        y="-23"
         width="5.5"
-        height="15"
+        height="23"
         rx="2.7"
         fill="#2b2b33"
         stroke={INK}
         strokeWidth="1"
       />
-      <path
-        d="M-12 -13 Q-13 -37 0 -40 Q13 -37 12 -13 Z"
-        fill="#fbfaf6"
-        stroke={INK}
-        strokeWidth="1.3"
-      />
-      <path
-        d="M-9 -35 Q-10 -22 -9 -13 L9 -13 Q10 -22 9 -35 L4 -38 L0 -30 L-4 -38 Z"
-        fill="#2b2b33"
-      />
-      <path d="M-10 -22 L10 -22 L11 -4 L-11 -4 Z" fill="#2b2b33" stroke={INK} strokeWidth="1" />
-      <path
-        d="M-3.8 -39 L0 -37.2 L3.8 -39 L3.8 -35 L0 -37.2 L-3.8 -35 Z"
-        fill="#d64545"
-        stroke={INK}
-        strokeWidth=".8"
-      />
-      {tray && (
-        <g className="iso-tray">
+      <g transform="translate(0 -8)">
+        <path
+          d="M-12 -13 Q-13 -37 0 -40 Q13 -37 12 -13 Z"
+          fill="#fbfaf6"
+          stroke={INK}
+          strokeWidth="1.3"
+        />
+        <path
+          d="M-9 -35 Q-10 -22 -9 -13 L9 -13 Q10 -22 9 -35 L4 -38 L0 -30 L-4 -38 Z"
+          fill="#2b2b33"
+        />
+        <path d="M-10 -22 L10 -22 L11 -4 L-11 -4 Z" fill="#2b2b33" stroke={INK} strokeWidth="1" />
+        <path
+          d="M-3.8 -39 L0 -37.2 L3.8 -39 L3.8 -35 L0 -37.2 L-3.8 -35 Z"
+          fill="#d64545"
+          stroke={INK}
+          strokeWidth=".8"
+        />
+        {tray && (
+          <g className="iso-tray">
+            <path
+              d="M9 -32 Q16 -38 15 -46"
+              stroke="#fbfaf6"
+              strokeWidth="5"
+              fill="none"
+              strokeLinecap="round"
+            />
+            <ellipse
+              cx="16"
+              cy="-47"
+              rx="13"
+              ry="3.6"
+              fill="#cfd3d6"
+              stroke={INK}
+              strokeWidth="1"
+            />
+            <path
+              d="M7 -56 h6 v6 q0 2 -2 2 h-2 q-2 0 -2 -2 Z"
+              fill="#fff"
+              stroke={INK}
+              strokeWidth=".8"
+            />
+            <path
+              d="M17 -57 h6 v7 q0 2 -2 2 h-2 q-2 0 -2 -2 Z"
+              fill="#fff"
+              stroke={INK}
+              strokeWidth=".8"
+            />
+            <ellipse cx="10" cy="-56" rx="3" ry=".9" fill="#8a5232" />
+            <ellipse cx="20" cy="-57" rx="3" ry=".9" fill="#8a5232" />
+          </g>
+        )}
+        {pad && (
+          <g className="iso-pad">
+            <rect
+              x="4"
+              y="-33"
+              width="11"
+              height="14"
+              rx="1.5"
+              fill="#fffbe8"
+              stroke={INK}
+              strokeWidth="1"
+            />
+            <path d="M6.5 -29 h6 M6.5 -26 h6 M6.5 -23 h4" stroke="#9a8a60" strokeWidth=".9" />
+            <path
+              className="iso-pencil"
+              d="M16 -36 L11 -24"
+              stroke="#e0a030"
+              strokeWidth="2.2"
+              strokeLinecap="round"
+            />
+          </g>
+        )}
+        <g transform="translate(0 -40) scale(.74) translate(0 30)">
+          <rect x="-4" y="-33" width="8" height="6" rx="3" fill="#f7d3b8" />
           <path
-            d="M9 -32 Q16 -38 15 -46"
-            stroke="#fbfaf6"
-            strokeWidth="5"
+            d="M-15 -48 Q-15 -63 0 -63 Q15 -63 15 -48 Q15 -36 8 -32 Q3 -30 0 -30 Q-3 -30 -8 -32 Q-15 -36 -15 -48 Z"
+            fill="#f7d3b8"
+            stroke={INK}
+            strokeWidth="1.3"
+          />
+          <path
+            d="M-10 -44 Q-6.5 -49 -3 -44 M3 -44 Q6.5 -49 10 -44"
+            stroke={INK}
+            strokeWidth="2.2"
             fill="none"
             strokeLinecap="round"
           />
-          <ellipse cx="16" cy="-47" rx="13" ry="3.6" fill="#cfd3d6" stroke={INK} strokeWidth="1" />
+          <ellipse cx="-10" cy="-38.5" rx="3" ry="1.6" fill="#f08a7a" opacity=".28" />
+          <ellipse cx="10" cy="-38.5" rx="3" ry="1.6" fill="#f08a7a" opacity=".28" />
+          <path d="M-3 -37 Q0 -32.5 3 -37 Z" fill="#c4473f" stroke={INK} strokeWidth=".9" />
           <path
-            d="M7 -56 h6 v6 q0 2 -2 2 h-2 q-2 0 -2 -2 Z"
-            fill="#fff"
+            d="M-16 -46 Q-19 -62 -9 -67 Q0 -71 9 -67 Q18 -62 16 -46 Q13 -54 8 -55 L6 -50 L3 -56 L0 -51 L-3 -56 L-6 -50 L-9 -55 Q-13 -53 -16 -46 Z"
+            fill="#2a211e"
             stroke={INK}
-            strokeWidth=".8"
+            strokeWidth="1.3"
+            strokeLinejoin="round"
           />
           <path
-            d="M17 -57 h6 v7 q0 2 -2 2 h-2 q-2 0 -2 -2 Z"
-            fill="#fff"
-            stroke={INK}
-            strokeWidth=".8"
-          />
-          <ellipse cx="10" cy="-56" rx="3" ry=".9" fill="#8a5232" />
-          <ellipse cx="20" cy="-57" rx="3" ry=".9" fill="#8a5232" />
-        </g>
-      )}
-      {pad && (
-        <g className="iso-pad">
-          <rect
-            x="4"
-            y="-33"
-            width="11"
-            height="14"
-            rx="1.5"
-            fill="#fffbe8"
-            stroke={INK}
-            strokeWidth="1"
-          />
-          <path d="M6.5 -29 h6 M6.5 -26 h6 M6.5 -23 h4" stroke="#9a8a60" strokeWidth=".9" />
-          <path
-            className="iso-pencil"
-            d="M16 -36 L11 -24"
-            stroke="#e0a030"
+            d="M-8 -64 Q-2 -67 4 -66"
+            stroke="#6b5a52"
             strokeWidth="2.2"
+            fill="none"
             strokeLinecap="round"
           />
         </g>
-      )}
-      <g transform="translate(0 -12)">
-        <rect x="-4" y="-33" width="8" height="6" rx="3" fill="#f7d3b8" />
-        <path
-          d="M-15 -48 Q-15 -63 0 -63 Q15 -63 15 -48 Q15 -36 8 -32 Q3 -30 0 -30 Q-3 -30 -8 -32 Q-15 -36 -15 -48 Z"
-          fill="#f7d3b8"
-          stroke={INK}
-          strokeWidth="1.3"
-        />
-        <path
-          d="M-10 -44 Q-6.5 -49 -3 -44 M3 -44 Q6.5 -49 10 -44"
-          stroke={INK}
-          strokeWidth="2.2"
-          fill="none"
-          strokeLinecap="round"
-        />
-        <ellipse cx="-10" cy="-38.5" rx="3" ry="1.6" fill="#ff8a95" opacity=".5" />
-        <ellipse cx="10" cy="-38.5" rx="3" ry="1.6" fill="#ff8a95" opacity=".5" />
-        <path d="M-3 -37 Q0 -32.5 3 -37 Z" fill="#c4473f" stroke={INK} strokeWidth=".9" />
-        <path
-          d="M-16 -46 Q-19 -62 -9 -67 Q0 -71 9 -67 Q18 -62 16 -46 Q13 -54 8 -55 L6 -50 L3 -56 L0 -51 L-3 -56 L-6 -50 L-9 -55 Q-13 -53 -16 -46 Z"
-          fill="#2a211e"
-          stroke={INK}
-          strokeWidth="1.3"
-          strokeLinejoin="round"
-        />
-        <path
-          d="M-8 -64 Q-2 -67 4 -66"
-          stroke="#6b5a52"
-          strokeWidth="2.2"
-          fill="none"
-          strokeLinecap="round"
-        />
       </g>
     </g>
   );
@@ -583,17 +613,17 @@ function Waiter({ tray = false, pad = false }: { tray?: boolean; pad?: boolean }
 
 // ---- chairs and tables
 
-const CUSHION = ["#7c9a6d", "#6e8f63", "#86a777", "#7c9a6d"];
+const CUSHION = ["#6b3a22", "#5e3320", "#74412a", "#6b3a22"];
 
 function Chair({ at, color, facing }: { at: Pt; color: string; facing: "front" | "back" }) {
-  // A wooden café chair with a green cushion; its back is on the far side of whoever sits on it.
-  const wood = "#a8714a";
+  // A dark walnut café chair with a leather seat; its back is on the far side of whoever sits on it.
+  const wood = "#5a3520";
   return (
     <g transform={`translate(${at.x} ${at.y})`}>
       <ellipse cx="0" cy="2" rx="14" ry="5" fill="rgba(90,59,43,.2)" />
       <path
         d="M-10 1 V-11 M10 1 V-11 M-5 4 V-9 M5 4 V-9"
-        stroke="#6e4428"
+        stroke="#3e2414"
         strokeWidth="2.4"
         strokeLinecap="round"
       />
@@ -609,7 +639,7 @@ function Chair({ at, color, facing }: { at: Pt; color: string; facing: "front" |
             stroke={INK}
             strokeWidth="1.3"
           />
-          <rect x="-8" y="-34" width="16" height="5" rx="2" fill="#c08a5e" />
+          <rect x="-8" y="-34" width="16" height="5" rx="2" fill="#7a4a2c" />
         </g>
       )}
       <ellipse cx="0" cy="-11" rx="13" ry="6" fill={wood} stroke={INK} strokeWidth="1.3" />
@@ -626,7 +656,7 @@ function Chair({ at, color, facing }: { at: Pt; color: string; facing: "front" |
             stroke={INK}
             strokeWidth="1.3"
           />
-          <rect x="-8" y="-28" width="16" height="4" rx="2" fill="#c08a5e" />
+          <rect x="-8" y="-28" width="16" height="4" rx="2" fill="#7a4a2c" />
         </g>
       )}
     </g>
@@ -749,19 +779,26 @@ export function FloorHall({
   100% { transform: translate(${aisleA.x}px, ${aisleA.y}px) scaleX(-1) }
 }`;
 
-  // floor: warm cream tiles in a soft checker
+  // floor: honey-coloured planks, long boards with staggered joints
   const planks: ReactElement[] = [];
-  for (let y = 0; y < Math.ceil(D); y++) {
-    for (let x = 0; x < Math.ceil(W); x++) {
-      const x2 = Math.min(x + 1, W);
-      const y2 = Math.min(y + 1, D);
+  const BOARD = 0.5; // board width (floor units); boards run along the bar wall
+  for (let r = 0; r < Math.ceil(D / BOARD); r++) {
+    const y = r * BOARD;
+    const y2 = Math.min(y + BOARD, D);
+    for (let x = -((r * 1.3) % 3); x < W; x += 3) {
+      const x1 = Math.max(0, x);
+      const x2 = Math.min(x + 3, W);
       planks.push(
         <polygon
-          key={`${x}-${y}`}
-          points={pts(iso(x, y), iso(x2, y), iso(x2, y2), iso(x, y2))}
-          fill={(x + y) % 2 ? "#f1d8b2" : "#f6e3c4"}
-          stroke="#e2c294"
-          strokeWidth=".8"
+          key={`${r}-${x1.toFixed(2)}`}
+          points={pts(iso(x1, y), iso(x2, y), iso(x2, y2), iso(x1, y2))}
+          fill={
+            ["#a8682f", "#b5733a", "#9e612c", "#b06e36", "#a46530"][
+              (r * 7 + Math.round(x1 * 3)) % 5
+            ]
+          }
+          stroke="#6e3c1a"
+          strokeWidth=".5"
         />,
       );
     }
@@ -805,32 +842,43 @@ export function FloorHall({
       >
         <defs>
           <filter id="iso-soft" x="-20%" y="-40%" width="140%" height="180%">
-            <feDropShadow dx="0" dy="2" stdDeviation="2" floodColor="#5a3b2b" floodOpacity=".3" />
+            <feDropShadow dx="0" dy="2" stdDeviation="2" floodColor="#1a0d05" floodOpacity=".45" />
           </filter>
           <radialGradient id="iso-pool">
-            <stop offset="0" stopColor="#fff3c4" stopOpacity=".7" />
-            <stop offset="1" stopColor="#fff3c4" stopOpacity="0" />
+            <stop offset="0" stopColor="#ffd98a" stopOpacity=".55" />
+            <stop offset="1" stopColor="#ffd98a" stopOpacity="0" />
           </radialGradient>
           <linearGradient id="iso-outside" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stopColor="#e8f6ff" />
-            <stop offset=".55" stopColor="#cfe9c4" />
-            <stop offset="1" stopColor="#8fbf7c" />
+            <stop offset="0" stopColor="#fff4cf" />
+            <stop offset=".35" stopColor="#f3dc8e" />
+            <stop offset=".7" stopColor="#b9b85e" />
+            <stop offset="1" stopColor="#6f7a34" />
           </linearGradient>
           <linearGradient id="iso-beam" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0" stopColor="#fffbe6" stopOpacity=".55" />
-            <stop offset="1" stopColor="#fffbe6" stopOpacity="0" />
+            <stop offset="0" stopColor="#ffe29a" stopOpacity=".75" />
+            <stop offset="1" stopColor="#ffe6a3" stopOpacity="0" />
           </linearGradient>
-          <linearGradient id="iso-wood" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stopColor="#d9a171" />
-            <stop offset="1" stopColor="#b07a4f" />
+          <linearGradient id="iso-wood" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stopColor="#7a4a2a" />
+            <stop offset=".5" stopColor="#5a3420" />
+            <stop offset="1" stopColor="#43261a" />
           </linearGradient>
+          <linearGradient id="iso-panel" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stopColor="#3a2416" />
+            <stop offset="1" stopColor="#5a3822" />
+          </linearGradient>
+          <radialGradient id="iso-sun" cx=".1" cy=".55" r=".9">
+            <stop offset="0" stopColor="#ffcf6a" stopOpacity=".38" />
+            <stop offset=".55" stopColor="#ff9a3a" stopOpacity=".1" />
+            <stop offset="1" stopColor="#2a1408" stopOpacity=".32" />
+          </radialGradient>
           <radialGradient id="iso-glow">
-            <stop offset="0" stopColor="#ffe9a8" stopOpacity=".9" />
-            <stop offset="1" stopColor="#ffe9a8" stopOpacity="0" />
+            <stop offset="0" stopColor="#ffd77a" stopOpacity=".95" />
+            <stop offset="1" stopColor="#ffb648" stopOpacity="0" />
           </radialGradient>
         </defs>
 
-        {/* walls: cream plaster, a sage-green wainscot on the bar wall, tall windows on the side */}
+        {/* walls: dark walnut panelling on the bar wall, floor-to-ceiling windows on the side */}
         <polygon
           points={pts(
             iso(0, 0),
@@ -838,7 +886,7 @@ export function FloorHall({
             { x: iso(W, 0).x, y: iso(W, 0).y - WALL },
             { x: iso(0, 0).x, y: iso(0, 0).y - WALL },
           )}
-          fill="#fbf1de"
+          fill="url(#iso-panel)"
         />
         <polygon
           points={pts(
@@ -847,17 +895,30 @@ export function FloorHall({
             { x: iso(0, D).x, y: iso(0, D).y - WALL },
             { x: iso(0, 0).x, y: iso(0, 0).y - WALL },
           )}
-          fill="#f3e2c4"
+          fill="#2e1d12"
         />
-        <polygon points={wq("back", 0, WALL - 10, W, 10)} fill="#c99a6b" />
-        <polygon points={wq("side", 0, WALL - 10, D, 10)} fill="#b98a5c" />
-        <polygon points={wq("back", 0, 0, W, 50)} fill="#86a777" />
-        <polygon points={wq("back", 0, 48, W, 5)} fill="#f8ecd4" />
-        {Array.from({ length: Math.floor(W / 0.8) }, (_, k) => (
-          <polygon key={`wb${k}`} points={wq("back", 0.4 + k * 0.8, 4, 0.06, 40)} fill="#6e8f63" />
+        <polygon points={wq("back", 0, WALL - 10, W, 10)} fill="#24160d" />
+        <polygon points={wq("side", 0, WALL - 10, D, 10)} fill="#1e120a" />
+        <polygon points={wq("back", 0, 0, W, 52)} fill="#4a2e1c" />
+        <polygon points={wq("back", 0, 50, W, 4)} fill="#b8913f" />
+        {Array.from({ length: Math.floor(W / 1.1) }, (_, k) => (
+          <polygon
+            key={`wb${k}`}
+            points={wq("back", 0.25 + k * 1.1, 6, 0.85, 38)}
+            fill="#5a3824"
+            stroke="#2e1b10"
+            strokeWidth=".8"
+          />
         ))}
-        <polygon points={wq("side", 0, 0, D, 22)} fill="#a8714a" />
-        <polygon points={wq("side", 0, 20, D, 4)} fill="#f8ecd4" />
+        {Array.from({ length: Math.floor(W / 1.6) }, (_, k) => (
+          <polygon
+            key={`wp${k}`}
+            points={wq("back", 0.3 + k * 1.6, 58, 0.05, WALL - 70)}
+            fill="#22140b"
+          />
+        ))}
+        <polygon points={wq("side", 0, 0, D, 22)} fill="#3a2416" />
+        <polygon points={wq("side", 0, 20, D, 4)} fill="#b8913f" />
         {/* tall windows with a garden outside, and the sunlight they pour on the floor */}
         {windows.map((u, k) => (
           <g key={`w${k}`}>
@@ -871,17 +932,22 @@ export function FloorHall({
               fill="url(#iso-beam)"
               className="iso-beam"
             />
-            <polygon points={wq("side", u - 0.15, 24, 3.3, 112)} fill="#6e4428" />
-            <polygon points={wq("side", u, 28, 3, 104)} fill="url(#iso-outside)" />
+            <polygon points={wq("side", u - 0.15, 24, 3.6, 118)} fill="#1f1610" />
+            <polygon points={wq("side", u, 27, 3.3, 112)} fill="url(#iso-outside)" />
             <g className="iso-cloud" style={{ animationDelay: `${k * -5}s` }}>
-              <polygon points={wq("side", u + 0.4, 112, 0.9, 8)} fill="#fff" opacity=".95" />
-              <polygon points={wq("side", u + 0.6, 118, 0.6, 6)} fill="#fff" opacity=".95" />
+              <polygon points={wq("side", u + 0.3, 104, 1.4, 14)} fill="#fff8dc" opacity=".7" />
             </g>
-            <polygon points={wq("side", u + 0.2, 28, 1, 30)} fill="#7fb36b" opacity=".85" />
-            <polygon points={wq("side", u + 1.6, 28, 1.2, 40)} fill="#6aa35a" opacity=".85" />
-            <polygon points={wq("side", u + 1.45, 28, 0.1, 104)} fill="#6e4428" />
-            <polygon points={wq("side", u, 78, 3, 2.5)} fill="#6e4428" />
-            <polygon points={wq("side", u - 0.3, 24, 3.6, 5)} fill="#c99a6b" />
+            <polygon points={wq("side", u + 0.1, 27, 1.3, 46)} fill="#5f7a2e" opacity=".85" />
+            <polygon points={wq("side", u + 0.5, 50, 0.9, 30)} fill="#7f9a3c" opacity=".8" />
+            <polygon points={wq("side", u + 1.8, 27, 1.4, 58)} fill="#556f28" opacity=".85" />
+            <polygon points={wq("side", u + 2.1, 64, 1, 26)} fill="#8faa46" opacity=".75" />
+            {[0.82, 1.65, 2.48].map((m) => (
+              <polygon key={m} points={wq("side", u + m, 27, 0.07, 112)} fill="#1f1610" />
+            ))}
+            {[60, 96].map((v) => (
+              <polygon key={v} points={wq("side", u, v, 3.3, 2)} fill="#1f1610" />
+            ))}
+            <polygon points={wq("side", u - 0.3, 22, 3.9, 5)} fill="#4a2e1c" />
           </g>
         ))}
         {/* hanging vines along the top of the window wall */}
@@ -897,7 +963,7 @@ export function FloorHall({
                     cy={j * 7}
                     rx="5"
                     ry="3.6"
-                    fill={j % 2 ? "#6aa35a" : "#86bf72"}
+                    fill={j % 2 ? "#3f6a2a" : "#5c8a36"}
                     stroke={INK}
                     strokeWidth=".8"
                   />
@@ -907,8 +973,8 @@ export function FloorHall({
           );
         })}
         {/* the bar wall: chalk menu, shelves of cups, the 20s plaque, framed prints */}
-        <polygon points={wq("back", W * 0.04, 62, 2.4, 70)} fill="#6e4428" />
-        <polygon points={wq("back", W * 0.04 + 0.15, 66, 2.1, 62)} fill="#34413a" />
+        <polygon points={wq("back", W * 0.04, 62, 2.4, 70)} fill="#b8913f" />
+        <polygon points={wq("back", W * 0.04 + 0.15, 66, 2.1, 62)} fill="#1f2421" />
         {[0, 1, 2, 3, 4].map((k) => (
           <polygon
             key={`mb${k}`}
@@ -919,26 +985,26 @@ export function FloorHall({
         ))}
         {[0, 1].map((r) => (
           <g key={`sh${r}`}>
-            <polygon points={wq("back", W * 0.28, 70 + r * 30, W * 0.44, 4)} fill="#a8714a" />
+            <polygon points={wq("back", W * 0.28, 70 + r * 30, W * 0.44, 4)} fill="#7a4a2a" />
             {Array.from({ length: Math.floor((W * 0.44) / 0.55) }, (_, k) => (
               <polygon
                 key={k}
                 points={wq("back", W * 0.28 + 0.2 + k * 0.55, 74 + r * 30, 0.32, 9 - ((k + r) % 3))}
                 fill={
                   (k + r) % 4 === 0
-                    ? "#86a777"
+                    ? "#c98a2e"
                     : (k + r) % 4 === 1
-                      ? "#f2ead8"
+                      ? "#efe3cc"
                       : (k + r) % 4 === 2
-                        ? "#ffffff"
-                        : "#d9a171"
+                        ? "#8a4a1e"
+                        : "#e0b45a"
                 }
               />
             ))}
           </g>
         ))}
-        <polygon points={wq("back", W * 0.8, 92, 2.4, 34)} fill="#8a5a36" />
-        <polygon points={wq("back", W * 0.8 + 0.12, 95, 2.16, 28)} fill="#a8714a" />
+        <polygon points={wq("back", W * 0.8, 92, 2.4, 34)} fill="#c9a24a" />
+        <polygon points={wq("back", W * 0.8 + 0.12, 95, 2.16, 28)} fill="#2a1a10" />
         <text
           x="0"
           y="0"
@@ -946,18 +1012,18 @@ export function FloorHall({
           fontFamily="Georgia, serif"
           fontWeight="900"
           fontSize="22"
-          fill="#fbf1de"
+          fill="#e8c46a"
           transform={`translate(${iso(W * 0.8 + 1.2, 0).x} ${iso(W * 0.8 + 1.2, 0).y - 100}) skewY(${(Math.atan2(TH, TW) * 180) / Math.PI})`}
         >
           20s
         </text>
-        <polygon points={wq("back", W * 0.8 + 0.3, 56, 0.9, 26)} fill="#c99a6b" />
-        <polygon points={wq("back", W * 0.8 + 0.38, 59, 0.74, 20)} fill="#9cc6d9" />
-        <polygon points={wq("back", W * 0.8 + 1.4, 60, 0.8, 22)} fill="#c99a6b" />
-        <polygon points={wq("back", W * 0.8 + 1.48, 63, 0.64, 16)} fill="#f2b8a2" />
+        <polygon points={wq("back", W * 0.8 + 0.3, 56, 0.9, 26)} fill="#b8913f" />
+        <polygon points={wq("back", W * 0.8 + 0.38, 59, 0.74, 20)} fill="#d9a96a" />
+        <polygon points={wq("back", W * 0.8 + 1.4, 60, 0.8, 22)} fill="#b8913f" />
+        <polygon points={wq("back", W * 0.8 + 1.48, 63, 0.64, 16)} fill="#8a5a3a" />
         {/* the entrance, on the window wall near the front */}
-        <polygon points={wq("side", 0.5, 0, 2, 100)} fill="#6e4428" />
-        <polygon points={wq("side", 0.65, 0, 1.7, 92)} fill="#7c9a6d" />
+        <polygon points={wq("side", 0.5, 0, 2, 100)} fill="#b8913f" />
+        <polygon points={wq("side", 0.65, 0, 1.7, 92)} fill="#3a2416" />
         <polygon points={wq("side", 0.8, 40, 1.4, 44)} fill="url(#iso-outside)" />
 
         {/* floor */}
@@ -971,9 +1037,9 @@ export function FloorHall({
           w={W * 0.48}
           d={0.8}
           h={40}
-          top="#f6ead3"
-          left="#8a5a36"
-          right="#a8714a"
+          top="#6b4428"
+          left="#3e2416"
+          right="#4e2f1c"
         />
         <IsoBox
           iso={iso}
@@ -1000,14 +1066,14 @@ export function FloorHall({
           w={W * 0.52}
           d={1.1}
           h={46}
-          top="#f8eedb"
-          left="#6e8f63"
-          right="#86a777"
+          top="#4a2a18"
+          left="#5a3520"
+          right="#6e4227"
         />
         {Array.from({ length: Math.floor((W * 0.52) / 0.7) }, (_, k) => {
           const a = iso(W * 0.24 + 0.35 + k * 0.7, 3.1);
           return (
-            <path key={`bp${k}`} d={`M${a.x} ${a.y - 4} v-34`} stroke="#5f7f55" strokeWidth="1.4" />
+            <path key={`bp${k}`} d={`M${a.x} ${a.y - 4} v-34`} stroke="#3a2214" strokeWidth="1.4" />
           );
         })}
         <IsoBox
@@ -1018,9 +1084,9 @@ export function FloorHall({
           d={0.75}
           h={26}
           z={46}
-          top="#d9dde0"
-          left="#4f7d5c"
-          right="#5f8f6a"
+          top="#cfccc4"
+          left="#6e6a64"
+          right="#9a968e"
         />
         <g
           transform={`translate(${iso(W * 0.3 + 0.75, 2.55).x} ${iso(W * 0.3 + 0.75, 2.55).y - 74})`}
@@ -1046,9 +1112,9 @@ export function FloorHall({
           d={0.9}
           h={24}
           z={46}
-          top="rgba(235,248,255,.7)"
-          left="rgba(205,230,245,.55)"
-          right="rgba(220,240,252,.6)"
+          top="rgba(255,236,190,.45)"
+          left="rgba(255,214,140,.35)"
+          right="rgba(255,226,165,.4)"
         />
         {[0, 1, 2, 3].map((k) => {
           const p = iso(W * 0.58 + 0.3 + k * 0.42, 2.55);
@@ -1059,7 +1125,7 @@ export function FloorHall({
                 cy="2"
                 rx="6"
                 ry="3"
-                fill={["#f6c2d0", "#7a4a2a", "#f7e3a1", "#f6c2d0"][k]}
+                fill={["#d98a3a", "#7a4a2a", "#e8a94e", "#c9782e"][k]}
                 stroke={INK}
                 strokeWidth=".7"
               />
@@ -1068,7 +1134,7 @@ export function FloorHall({
                 y="-3"
                 width="12"
                 height="5"
-                fill={["#f6c2d0", "#7a4a2a", "#f7e3a1", "#f6c2d0"][k]}
+                fill={["#d98a3a", "#7a4a2a", "#e8a94e", "#c9782e"][k]}
               />
               <ellipse cx="0" cy="-3" rx="6" ry="3" fill="#fff8ee" stroke={INK} strokeWidth=".7" />
               <circle cx="0" cy="-4.5" r="1.4" fill="#d64545" />
@@ -1082,7 +1148,7 @@ export function FloorHall({
               <ellipse cx="0" cy="2" rx="9" ry="3.5" fill="rgba(90,59,43,.2)" />
               <path
                 d="M0 0 V-22 M-6 0 L0 -10 L6 0"
-                stroke="#6e4428"
+                stroke="#b8913f"
                 strokeWidth="2.2"
                 fill="none"
                 strokeLinecap="round"
@@ -1092,7 +1158,7 @@ export function FloorHall({
                 cy="-23"
                 rx="9"
                 ry="4"
-                fill="#a8714a"
+                fill="#5a3520"
                 stroke={INK}
                 strokeWidth="1.2"
               />
@@ -1105,7 +1171,7 @@ export function FloorHall({
           const y = p.y - 120;
           return (
             <g key={`lamp${k}`}>
-              <path d={`M${p.x} ${y - 80} V${y}`} stroke="#5a3b2b" strokeWidth="1.2" />
+              <path d={`M${p.x} ${y - 80} V${y}`} stroke="#1f140c" strokeWidth="1.2" />
               <circle
                 cx={p.x}
                 cy={y + 6}
@@ -1116,7 +1182,7 @@ export function FloorHall({
               />
               <path
                 d={`M${p.x - 11} ${y + 8} Q${p.x} ${y - 10} ${p.x + 11} ${y + 8} Z`}
-                fill="#d9a441"
+                fill="#c9962e"
                 stroke={INK}
                 strokeWidth="1.2"
               />
@@ -1133,8 +1199,8 @@ export function FloorHall({
               key={k}
               cx={f.x}
               cy={f.y}
-              rx="120"
-              ry="60"
+              rx="150"
+              ry="72"
               fill="url(#iso-pool)"
               className="iso-pool"
               style={{ animationDelay: `${k * -1.2}s` }}
@@ -1153,12 +1219,19 @@ export function FloorHall({
             cy="0"
             rx="30"
             ry="13"
-            fill="#c9a27a"
-            stroke={INK}
-            strokeWidth="1"
-            opacity=".8"
+            fill="#6b3a22"
+            stroke="#b8913f"
+            strokeWidth="1.2"
+            opacity=".9"
           />
-          <Pill x={0} y={-112} text={ar ? "المدخل" : "Entrance"} bg="#7c9a6d" ar={ar} />
+          <Pill
+            x={0}
+            y={-112}
+            text={ar ? "المدخل" : "Entrance"}
+            bg="#3a2416"
+            fg="#f3d48a"
+            ar={ar}
+          />
         </g>
 
         {/* tables, far to near */}
@@ -1229,35 +1302,8 @@ export function FloorHall({
               onPointerLeave={pressEnd}
               onContextMenu={(e) => canPeek(t) && e.preventDefault()}
             >
-              <ellipse
-                cx="0"
-                cy="4"
-                rx="88"
-                ry="44"
-                fill="#8fb0c4"
-                stroke={INK}
-                strokeWidth="1.2"
-              />
-              <ellipse cx="0" cy="4" rx="68" ry="33" fill="#f3e9d6" />
-              <ellipse
-                cx="0"
-                cy="4"
-                rx="70"
-                ry="34"
-                fill="none"
-                stroke="#c76b5a"
-                strokeWidth="2"
-                strokeDasharray="6 5"
-              />
-              <ellipse
-                cx="0"
-                cy="4"
-                rx="58"
-                ry="28"
-                fill="none"
-                stroke="#8fb0c4"
-                strokeWidth="1.5"
-              />
+              <ellipse cx="0" cy="4" rx="78" ry="38" fill="rgba(40,18,6,.18)" />
+              <ellipse cx="-14" cy="0" rx="60" ry="26" fill="url(#iso-pool)" />
               <ellipse className="iso-hit" cx="0" cy="-10" rx="92" ry="62" fill="transparent" />
               {/* far chairs and the guests on them */}
               {seatsW
@@ -1289,7 +1335,7 @@ export function FloorHall({
                 cy="-20"
                 rx="44"
                 ry="21"
-                fill="#9a6440"
+                fill="#3a2010"
                 stroke={INK}
                 strokeWidth="1.3"
               />
@@ -1302,7 +1348,33 @@ export function FloorHall({
                 stroke={INK}
                 strokeWidth="1.3"
               />
-              <ellipse cx="-8" cy="-28" rx="22" ry="8" fill="#fff" opacity=".12" />
+              <ellipse cx="-12" cy="-29" rx="22" ry="7" fill="#ffd58a" opacity=".22" />
+              {/* a little vase of white flowers on every table */}
+              <g transform="translate(14 -34)">
+                <path
+                  d="M-3 8 Q-4 2 -2 -2 L2 -2 Q4 2 3 8 Z"
+                  fill="rgba(230,240,235,.7)"
+                  stroke={INK}
+                  strokeWidth=".6"
+                />
+                <path d="M0 -2 L-3 -9 M0 -2 L1 -11 M0 -2 L4 -8" stroke="#4f6a2a" strokeWidth=".9" />
+                {[
+                  [-3, -10],
+                  [1, -12],
+                  [4, -9],
+                  [-1, -8],
+                ].map(([fx, fy], k) => (
+                  <circle
+                    key={k}
+                    cx={fx}
+                    cy={fy}
+                    r="2"
+                    fill="#fbf6ea"
+                    stroke="#d8c9a6"
+                    strokeWidth=".4"
+                  />
+                ))}
+              </g>
               {busy && (
                 <ellipse
                   cx="0"
@@ -1344,7 +1416,7 @@ export function FloorHall({
                 textAnchor="middle"
                 fontSize="16"
                 fontWeight="900"
-                fill="#5a2f12"
+                fill="#f6dfae"
                 fontFamily="system-ui, sans-serif"
               >
                 {t.label}
@@ -1445,8 +1517,8 @@ export function FloorHall({
                   x={0}
                   y={42}
                   text={ar ? "فاضية · اضغط للجلوس" : "free · tap to seat"}
-                  bg="#fffaf0"
-                  fg="#8a5a36"
+                  bg="#2e1c10"
+                  fg="#f3d48a"
                   ar={ar}
                 />
               )}
@@ -1458,6 +1530,17 @@ export function FloorHall({
         <g className="iso-roam">
           <Waiter tray />
         </g>
+
+        {/* golden afternoon light from the windows, and a soft vignette */}
+        <rect
+          x="0"
+          y="0"
+          width={width}
+          height={height}
+          fill="url(#iso-sun)"
+          pointerEvents="none"
+          style={{ mixBlendMode: "soft-light" }}
+        />
       </svg>
 
       {/* quick close & pay: shows while the mouse rests on a busy table (long-press on tablets) */}
@@ -1511,7 +1594,7 @@ function Plant({ at, tall = false }: { at: Pt; tall?: boolean }) {
       <ellipse cx="0" cy="2" rx="15" ry="5.5" fill="rgba(90,59,43,.22)" />
       <path
         d="M-12 0 L-10 -20 L10 -20 L12 0 Z"
-        fill="#d98a52"
+        fill="#3a2a20"
         stroke={INK}
         strokeWidth="1.2"
         strokeLinejoin="round"
@@ -1522,17 +1605,17 @@ function Plant({ at, tall = false }: { at: Pt; tall?: boolean }) {
         width="24"
         height="5"
         rx="2"
-        fill="#c4733d"
+        fill="#4e3a2c"
         stroke={INK}
         strokeWidth="1.2"
       />
       <g className="iso-leaves">
         {[
-          [-12, -0.45, -30, "#6aa35a"],
-          [12, -0.5, 30, "#7fb36b"],
-          [-6, -0.8, -12, "#86bf72"],
-          [7, -0.85, 14, "#6aa35a"],
-          [0, -1, 0, "#7fb36b"],
+          [-12, -0.45, -30, "#3f6a2a"],
+          [12, -0.5, 30, "#4f7a30"],
+          [-6, -0.8, -12, "#6a9238"],
+          [7, -0.85, 14, "#3f6a2a"],
+          [0, -1, 0, "#5c8a36"],
         ].map(([dx, f, r, col], k) => (
           <ellipse
             key={k}
@@ -1565,7 +1648,7 @@ const ISO_CSS = `
   background: #16a34a; color: #fff; font-weight: 800; font-size: 15px; }
 .iso-peek-pay:hover { background: #15803d; }
 .iso-hall { position: relative; width: 100%; border-radius: 1.5rem; overflow: hidden;
-  background: radial-gradient(ellipse at 50% 10%, #fff6e6, #ecd3ac 80%); box-shadow: 0 20px 40px -24px rgba(90,59,43,.6); }
+  background: radial-gradient(ellipse at 20% 30%, #6a4426, #2a1a0e 85%); box-shadow: 0 20px 40px -24px rgba(40,20,8,.7); }
 .iso-beam { animation: iso-beam 7s ease-in-out infinite; }
 @keyframes iso-beam { 0%,100% { opacity: .9 } 50% { opacity: .55 } }
 .iso-hall svg { display: block; }
