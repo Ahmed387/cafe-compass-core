@@ -129,11 +129,12 @@ END $function$;
 DO $patch$
 DECLARE _def text; _new text;
 BEGIN
-  _def := replace(pg_get_functiondef('public.apply_stock_movement(uuid,uuid,stock_movement_type,numeric,numeric,text,text,uuid)'::regprocedure), E'\r\n', E'\n');
+  _def := replace(pg_get_functiondef('public.apply_stock_movement(uuid,uuid,stock_movement_type,numeric,numeric,text,text,uuid)'::regprocedure), E'\r', '');
   IF position('sale takes from the bar first' IN _def) > 0 THEN RETURN; END IF;
   _new := replace(_def,
-    'bar_quantity = CASE WHEN _loc = ''bar'' THEN public.branch_stock.bar_quantity + _qty
-                        ELSE LEAST(public.branch_stock.bar_quantity, public.branch_stock.quantity + _qty) END,',
+    -- E'\r' is stripped so the match works whatever line endings this file was saved with.
+    replace('bar_quantity = CASE WHEN _loc = ''bar'' THEN public.branch_stock.bar_quantity + _qty
+                        ELSE LEAST(public.branch_stock.bar_quantity, public.branch_stock.quantity + _qty) END,', E'\r', ''),
     'bar_quantity = CASE WHEN _loc = ''bar'' THEN public.branch_stock.bar_quantity + _qty
                         -- one-stock mode: a sale takes from the bar first (sale takes from the bar first)
                         WHEN _type IN (''sale_consumption'', ''sale_return'') THEN
@@ -212,7 +213,7 @@ DO $patch$
 DECLARE _fn text; _def text; _new text;
 BEGIN
   FOREACH _fn IN ARRAY ARRAY['public.reverse_partner_dividend_payout(uuid,text)', 'public.cancel_partner_advance(uuid,text)'] LOOP
-    _def := replace(pg_get_functiondef(_fn::regprocedure), E'\r\n', E'\n');
+    _def := replace(pg_get_functiondef(_fn::regprocedure), E'\r', '');
     _new := regexp_replace(_def, '\n\s*UPDATE public\.cash_transactions SET status = ''reversed'' WHERE id = _c\.id;', '', 'g');
     IF _new <> _def THEN EXECUTE _new; END IF;
   END LOOP;
@@ -263,17 +264,17 @@ UPDATE public.order_items oi SET recipe_snapshot = s.snap
 DO $do$
 DECLARE _def text;
 BEGIN
-  _def := replace(pg_get_functiondef('public.recost_sales(uuid,text)'::regprocedure), E'\r\n', E'\n');
+  _def := replace(pg_get_functiondef('public.recost_sales(uuid,text)'::regprocedure), E'\r', '');
   IF position('recipe_snapshot' in _def) = 0 THEN
     _def := replace(_def,
       'od.business_date, COALESCE(oi.product_id, pm.id) AS pid',
       'od.business_date, oi.recipe_snapshot AS snap, COALESCE(oi.product_id, pm.id) AS pid');
     _def := replace(_def,
-      'round(SUM(pr.quantity * c.cost), 2) AS new_c,
+      replace('round(SUM(pr.quantity * c.cost), 2) AS new_c,
            round(SUM(pr.quantity * c.cost * COALESCE(i.waste_pct, 0) / 100.0), 4) AS new_w
       FROM lines l
       JOIN public.product_recipes pr ON pr.product_id = l.pid AND (pr.size_id IS NULL OR pr.size_id = l.sid)
-      JOIN public.inventory_items i ON i.id = pr.item_id',
+      JOIN public.inventory_items i ON i.id = pr.item_id', E'\r', ''),
       'round(SUM(pr.quantity * c.cost), 2) AS new_c,
            round(SUM(pr.quantity * c.cost * COALESCE(i.waste_pct, 0) / 100.0), 4) AS new_w
       FROM lines l
@@ -496,7 +497,7 @@ REVOKE ALL ON FUNCTION public._after_operating_reserve(numeric) FROM PUBLIC, ano
 DO $do$
 DECLARE _def text;
 BEGIN
-  _def := replace(pg_get_functiondef('public.my_partner_dashboard(date,date)'::regprocedure), E'\r\n', E'\n');
+  _def := replace(pg_get_functiondef('public.my_partner_dashboard(date,date)'::regprocedure), E'\r', '');
   IF position('_after_operating_reserve' in _def) = 0 THEN
     _def := replace(_def,
       'THEN round((_pnl->>''net_profit'')::numeric * COALESCE(_share, 0) / 100.0, 2) ELSE 0 END',
@@ -515,7 +516,7 @@ END $do$;
 DO $do$
 DECLARE _def text;
 BEGIN
-  _def := replace(pg_get_functiondef('public.review_expense(uuid,text)'::regprocedure), E'\r\n', E'\n');
+  _def := replace(pg_get_functiondef('public.review_expense(uuid,text)'::regprocedure), E'\r', '');
   IF position('app.expense_reason' in _def) = 0 THEN
     _def := replace(_def,
       'jsonb_build_object(''status'', _e.status), jsonb_build_object(''status'', _new), NULL, _e.branch_id);',
