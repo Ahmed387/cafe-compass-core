@@ -1,14 +1,15 @@
-import type { CSSProperties } from "react";
+import type { CSSProperties, KeyboardEvent, ReactElement } from "react";
 
-import { CAST, FloorGuest } from "@/components/floor/FloorGuest";
+import { CAST } from "@/components/floor/FloorGuest";
 import type { TableStage } from "@/lib/floor";
 
 /**
- * The whole café as one living hall: the coffee bar with its barista at the back, warm lamps,
- * plants, the entrance, and every table in its place. Each table tells its story with movement:
- * guests walk in → a waiter takes the order → the ticket flies to the bar → the barista makes it →
- * the waiter brings the tray ("تم التسليم") → they pay ("تم الدفع") and walk out.
- * Pure CSS and SVG (no 3D library), so it runs smoothly on the cashier's tablet.
+ * The café as a living isometric scene, like a cosy management game: two walls with windows, the
+ * 20s sign and the coffee bar, warm pendant lights pooling on a wooden floor, and every table in
+ * place with its chairs. Original anime guests sit, chat, laugh and sip; a waiter does rounds.
+ * Each table tells its order's story: a waiter takes the order (بيطلبوا) → the ticket flies to
+ * the bar (بيتحضّر) → the bar taps "تم التسليم" and the waiter brings the tray → paid, they leave.
+ * One SVG drawn in code: no images to load, sharp on any screen, light on the cashier's tablet.
  */
 
 export type HallTable = {
@@ -25,28 +26,312 @@ export type HallTable = {
   round: number;
 };
 
-const BAR_H = 168;
-const ROW_H = 168;
-// Seats around a table: two behind it, one at each end.
-const SEATS = [
-  { x: 46, y: 4, z: 1 },
-  { x: 86, y: 4, z: 1 },
-  { x: 4, y: 26, z: 3 },
-  { x: 128, y: 26, z: 3 },
-];
-const CHAIR_COLORS = ["#b5473a", "#2f6f6a", "#c4892f", "#4b5aa8"];
+// ---- isometric geometry: world units on the floor → screen pixels
+const TW = 30; // half a tile's width
+const TH = 15; // half a tile's height
+const WALL = 150; // wall height in pixels
+const CELL = 4.4; // floor units per table
+const BAR_DEPTH = 4.2; // floor units kept for the bar along the back wall
 
-export function hallLayout(count: number) {
-  const cols = count <= 4 ? count || 1 : count <= 9 ? 3 : count <= 16 ? 4 : 5;
-  const rows = Math.ceil(count / cols);
-  return { cols, rows, height: BAR_H + rows * ROW_H + 64 };
+type Pt = { x: number; y: number };
+
+function layout(count: number) {
+  const cols = Math.max(1, Math.min(5, Math.ceil(Math.sqrt(count * 1.1))));
+  const rows = Math.max(1, Math.ceil(count / cols));
+  const W = cols * CELL + 1.6; // along x (back wall with the bar)
+  const D = rows * CELL + BAR_DEPTH + 1.2; // along y (side wall with the windows)
+  const ox = D * TW + 10; // screen x of the back corner
+  const oy = WALL + 30;
+  const iso = (x: number, y: number): Pt => ({ x: ox + (x - y) * TW, y: oy + (x + y) * TH });
+  const width = (W + D) * TW + 20;
+  const height = oy + (W + D) * TH + 40;
+  return { cols, rows, W, D, iso, width, height };
 }
 
-const STAGE_TEXT: Record<TableStage, { ar: string; en: string }> = {
-  ordering: { ar: "بيطلبوا 📝", en: "Ordering 📝" },
-  preparing: { ar: "بيتحضّر ☕", en: "Preparing ☕" },
-  served: { ar: "تم التسليم ✓", en: "Served ✓" },
+const pts = (...p: Pt[]) => p.map((q) => `${q.x.toFixed(1)},${q.y.toFixed(1)}`).join(" ");
+
+/** A box standing on the floor: top, left face, right face. */
+function IsoBox({
+  iso,
+  x,
+  y,
+  w,
+  d,
+  h,
+  z = 0,
+  top,
+  left,
+  right,
+}: {
+  iso: (x: number, y: number) => Pt;
+  x: number;
+  y: number;
+  w: number;
+  d: number;
+  h: number;
+  z?: number;
+  top: string;
+  left: string;
+  right: string;
+}) {
+  const up = (p: Pt, k: number): Pt => ({ x: p.x, y: p.y - k });
+  const a = iso(x, y);
+  const b = iso(x + w, y);
+  const c = iso(x + w, y + d);
+  const e = iso(x, y + d);
+  return (
+    <g>
+      <polygon points={pts(up(e, z), up(c, z), up(c, z + h), up(e, z + h))} fill={left} />
+      <polygon points={pts(up(b, z), up(c, z), up(c, z + h), up(b, z + h))} fill={right} />
+      <polygon points={pts(up(a, z + h), up(b, z + h), up(c, z + h), up(e, z + h))} fill={top} />
+    </g>
+  );
+}
+
+// ---- people
+
+const HAIR_FRONT = [
+  // long with side bangs
+  "M-12 -2 Q-13 -15 0 -15 Q13 -15 12 -2 Q8 -9 2 -8 Q-3 -12 -7 -7 Q-10 -6 -12 -2 Z",
+  // short spiky
+  "M-12 -1 L-11 -11 L-7 -9 L-5 -15 L-1 -10 L2 -16 L4 -10 L8 -14 L9 -8 L12 -10 L12 -1 Q4 -7 -12 -1 Z",
+  // neat bob with a straight fringe
+  "M-12 0 Q-13 -15 0 -15 Q13 -15 12 0 L11 -5 Q0 -9 -11 -5 Z",
+];
+const HAIR_BACK = [
+  "M-13 -4 Q-15 12 -10 18 L10 18 Q15 12 13 -4 Z", // long
+  "M-12 -2 Q-12 6 -9 8 L9 8 Q12 6 12 -2 Z", // short
+  "M-13 -3 Q-13 9 -9 11 L9 11 Q13 9 13 -3 Z", // bob
+];
+
+/** An original anime guest, seated, facing us (or seen from behind on the near chairs). */
+function Person({
+  cast,
+  back = false,
+  habit = 0,
+  cup = false,
+}: {
+  cast: number;
+  back?: boolean;
+  habit?: number;
+  cup?: boolean;
+}) {
+  const c = CAST[cast % CAST.length]!;
+  return (
+    <g className={`iso-person habit-${habit}`}>
+      <ellipse cx="0" cy="1" rx="11" ry="3.5" fill="rgba(0,0,0,.25)" />
+      {/* body */}
+      <path d="M-11 0 Q-12 -19 0 -22 Q12 -19 11 0 Z" fill={c.shirt} />
+      <path d="M2 -21.5 Q12 -19 11 0 L4 0 Z" fill="rgba(0,0,0,.18)" />
+      {!back && <path d="M-3.5 -21.5 L0 -16 L3.5 -21.5 Z" fill="#fff" opacity=".9" />}
+      {/* arm with a cup for the sippers */}
+      {cup && !back && (
+        <g className="iso-arm">
+          <path
+            d="M8 -16 Q12 -10 6 -9"
+            stroke={c.shirt}
+            strokeWidth="5"
+            fill="none"
+            strokeLinecap="round"
+          />
+          <rect x="1.5" y="-13" width="6" height="6" rx="1.5" fill="#fff" />
+          <rect x="2.3" y="-12.6" width="4.4" height="1.6" rx=".8" fill="#6b3f20" />
+        </g>
+      )}
+      {/* head */}
+      <g className="iso-head">
+        <path d={HAIR_BACK[c.style]} transform="translate(0 -36)" fill={c.hair} />
+        <rect x="-3" y="-25" width="6" height="5" rx="2" fill={c.skin} />
+        {back ? (
+          <>
+            <circle cx="0" cy="-35" r="12.5" fill={c.hair} />
+            <path
+              d="M-8 -43 Q-2 -47 6 -44"
+              stroke="#fff"
+              strokeOpacity=".3"
+              strokeWidth="2"
+              fill="none"
+              strokeLinecap="round"
+            />
+          </>
+        ) : (
+          <>
+            <circle cx="0" cy="-35" r="12" fill={c.skin} />
+            <path
+              d="M3 -46 Q13 -40 10 -27 Q6 -24 1 -23.5 Q9 -31 3 -46 Z"
+              fill="rgba(120,60,40,.12)"
+            />
+            {/* eyes: dark iris, a lighter low half, two catch-lights */}
+            <g className="iso-eyes">
+              <ellipse cx="-4.6" cy="-33" rx="2.6" ry="3.5" fill="#2a1d1a" />
+              <ellipse cx="4.6" cy="-33" rx="2.6" ry="3.5" fill="#2a1d1a" />
+              <ellipse cx="-4.6" cy="-31.6" rx="1.8" ry="1.6" fill={c.shirt} opacity=".75" />
+              <ellipse cx="4.6" cy="-31.6" rx="1.8" ry="1.6" fill={c.shirt} opacity=".75" />
+              <circle cx="-3.6" cy="-34.4" r="1.1" fill="#fff" />
+              <circle cx="5.6" cy="-34.4" r="1.1" fill="#fff" />
+              <circle cx="-5.3" cy="-31.8" r=".5" fill="#fff" />
+              <circle cx="3.9" cy="-31.8" r=".5" fill="#fff" />
+            </g>
+            <ellipse cx="-8" cy="-29.5" rx="2.2" ry="1.1" fill="#ff8c8c" opacity=".45" />
+            <ellipse cx="8" cy="-29.5" rx="2.2" ry="1.1" fill="#ff8c8c" opacity=".45" />
+            <path
+              className="iso-mouth"
+              d="M-2 -27.5 Q0 -25.6 2 -27.5"
+              stroke="#8a3b2e"
+              strokeWidth="1.1"
+              fill="none"
+              strokeLinecap="round"
+            />
+            <path d={HAIR_FRONT[c.style]} transform="translate(0 -36)" fill={c.hair} />
+            <path
+              d="M-7 -46 Q-1 -49.5 6 -46.5"
+              stroke="#fff"
+              strokeOpacity=".35"
+              strokeWidth="1.6"
+              fill="none"
+              strokeLinecap="round"
+            />
+          </>
+        )}
+      </g>
+    </g>
+  );
+}
+
+/** The 20s waiter, standing: white shirt, brown apron, bow tie; with a tray or a notepad. */
+function Waiter({ tray = false, pad = false }: { tray?: boolean; pad?: boolean }) {
+  return (
+    <g className="iso-waiter">
+      <ellipse cx="0" cy="1" rx="10" ry="3.5" fill="rgba(0,0,0,.28)" />
+      <rect className="iso-leg-a" x="-6" y="-16" width="5" height="16" rx="2.5" fill="#2b2b2b" />
+      <rect className="iso-leg-b" x="1" y="-16" width="5" height="16" rx="2.5" fill="#2b2b2b" />
+      <path d="M-11 -14 Q-12 -38 0 -40 Q12 -38 11 -14 Z" fill="#fafafa" />
+      <path d="M-8 -28 L8 -28 L9.5 -12 L-9.5 -12 Z" fill="#6b3f20" />
+      <path d="M-3.5 -39 L0 -37.5 L3.5 -39 L3.5 -35.5 L0 -37.5 L-3.5 -35.5 Z" fill="#c0392b" />
+      {tray && (
+        <g className="iso-tray">
+          <path
+            d="M8 -33 Q15 -38 14 -46"
+            stroke="#f1c9a5"
+            strokeWidth="4"
+            fill="none"
+            strokeLinecap="round"
+          />
+          <ellipse cx="15" cy="-47" rx="12" ry="3.2" fill="#d7d7d7" />
+          <rect x="7" y="-54" width="6" height="6" rx="1.5" fill="#fff" />
+          <rect x="16" y="-55" width="6" height="7" rx="1.5" fill="#fff" />
+          <rect x="7.6" y="-53.6" width="4.8" height="1.5" rx=".7" fill="#6b3f20" />
+          <rect x="16.6" y="-54.6" width="4.8" height="1.5" rx=".7" fill="#6b3f20" />
+        </g>
+      )}
+      {pad && (
+        <g className="iso-pad">
+          <rect x="4" y="-33" width="10" height="13" rx="1.5" fill="#fffbe8" stroke="#c9b98a" />
+          <path d="M6 -29 h6 M6 -26 h6 M6 -23 h4" stroke="#9a8a60" strokeWidth=".9" />
+          <path
+            className="iso-pencil"
+            d="M15 -35 L10 -24"
+            stroke="#e0a030"
+            strokeWidth="2"
+            strokeLinecap="round"
+          />
+        </g>
+      )}
+      <rect x="-3" y="-45" width="6" height="6" rx="2" fill="#f1c9a5" />
+      <circle cx="0" cy="-54" r="11.5" fill="#f1c9a5" />
+      <ellipse cx="-4.3" cy="-52.5" rx="2.4" ry="3.2" fill="#2a1d1a" />
+      <ellipse cx="4.3" cy="-52.5" rx="2.4" ry="3.2" fill="#2a1d1a" />
+      <circle cx="-3.4" cy="-53.8" r="1" fill="#fff" />
+      <circle cx="5.2" cy="-53.8" r="1" fill="#fff" />
+      <path
+        d="M-2 -47.5 Q0 -45.8 2 -47.5"
+        stroke="#8a3b2e"
+        strokeWidth="1.1"
+        fill="none"
+        strokeLinecap="round"
+      />
+      <path
+        d="M-11.5 -54 Q-12 -67 0 -67 Q12 -67 11.5 -54 Q7 -61 0 -59.5 Q-7 -61 -11.5 -54 Z"
+        fill="#1f1a17"
+      />
+      <path
+        d="M-6 -64 Q0 -67 5 -64.5"
+        stroke="#fff"
+        strokeOpacity=".3"
+        strokeWidth="1.5"
+        fill="none"
+        strokeLinecap="round"
+      />
+    </g>
+  );
+}
+
+// ---- chairs and tables
+
+const CHAIR = ["#c0392b", "#16806f", "#d68a1c", "#3d5bb5"];
+
+function Chair({ at, color, facing }: { at: Pt; color: string; facing: "front" | "back" }) {
+  // A café chair: seat, legs, and a back on the far side of whoever sits on it.
+  return (
+    <g transform={`translate(${at.x} ${at.y})`}>
+      <ellipse cx="0" cy="2" rx="13" ry="5" fill="rgba(0,0,0,.25)" />
+      <path d="M-9 0 V-10 M9 0 V-10 M-4 3 V-8 M4 3 V-8" stroke="#3a2212" strokeWidth="2" />
+      {facing === "front" && <rect x="-11" y="-34" width="22" height="22" rx="7" fill={color} />}
+      <ellipse cx="0" cy="-11" rx="12" ry="5.5" fill={color} />
+      <ellipse cx="0" cy="-12" rx="12" ry="5" fill="rgba(255,255,255,.18)" />
+      {facing === "back" && (
+        <rect x="-11" y="-30" width="22" height="18" rx="7" fill={color} opacity=".95" />
+      )}
+    </g>
+  );
+}
+
+const STAGE_TEXT: Record<TableStage, { ar: string; en: string; color: string }> = {
+  ordering: { ar: "بيطلبوا 📝", en: "Ordering 📝", color: "#3b6fd6" },
+  preparing: { ar: "بيتحضّر ☕", en: "Preparing ☕", color: "#e08a1e" },
+  served: { ar: "تم التسليم ✓", en: "Served ✓", color: "#21915a" },
 };
+
+function Pill({
+  x,
+  y,
+  text,
+  bg,
+  fg = "#fff",
+  className,
+  ar,
+}: {
+  x: number;
+  y: number;
+  text: string;
+  bg: string;
+  fg?: string;
+  className?: string;
+  ar: boolean;
+}) {
+  const w = Math.max(40, text.length * 7.2 + 18);
+  return (
+    <g transform={`translate(${x} ${y})`}>
+      <g className={className}>
+        <rect x={-w / 2} y="-11" width={w} height="22" rx="11" fill={bg} filter="url(#iso-soft)" />
+        <text
+          x="0"
+          y="4.5"
+          textAnchor="middle"
+          fontSize="12"
+          fontWeight="800"
+          fill={fg}
+          direction={ar ? "rtl" : "ltr"}
+          fontFamily="system-ui, sans-serif"
+        >
+          {text}
+        </text>
+      </g>
+    </g>
+  );
+}
+
+// ---- the hall
 
 export function FloorHall({
   tables,
@@ -59,428 +344,652 @@ export function FloorHall({
   onTap: (t: HallTable) => void;
   ar: boolean;
 }) {
-  const { cols, height } = hallLayout(tables.length);
+  const L = layout(tables.length);
+  const { iso, W, D, cols, width, height } = L;
   const barBusy = tables.some((t) => t.stage === "preparing");
+  const barSpot = iso(W / 2, 2.6); // where the waiter picks up and the ticket lands
+  const door = iso(0.6, D - 1.6);
+  const tableAt = (i: number) => {
+    const col = i % cols;
+    const row = Math.floor(i / cols);
+    return { x: 1.2 + col * CELL + CELL / 2, y: BAR_DEPTH + 0.6 + row * CELL + CELL / 2 };
+  };
+  // the waiter's round: along the aisle in front of the bar, then down the side, and back
+  const aisleA = iso(1.2, BAR_DEPTH);
+  const aisleB = iso(W - 0.8, BAR_DEPTH);
+  const aisleC = iso(W - 0.8, D - 1.5);
+  const waiterCss = `
+@keyframes iso-round {
+  0% { transform: translate(${aisleA.x}px, ${aisleA.y}px) scaleX(1) }
+  40% { transform: translate(${aisleB.x}px, ${aisleB.y}px) scaleX(1) }
+  62% { transform: translate(${aisleC.x}px, ${aisleC.y}px) scaleX(-1) }
+  64% { transform: translate(${aisleC.x}px, ${aisleC.y}px) scaleX(-1) }
+  86% { transform: translate(${aisleB.x}px, ${aisleB.y}px) scaleX(-1) }
+  100% { transform: translate(${aisleA.x}px, ${aisleA.y}px) scaleX(-1) }
+}`;
+
+  // floor planks, warm and slightly uneven
+  const planks: ReactElement[] = [];
+  for (let y = 0; y < Math.ceil(D); y++) {
+    for (let x = 0; x < Math.ceil(W); x += 2) {
+      const shade = ((x * 7 + y * 13) % 5) - 2;
+      const col = `hsl(28 ${46 + shade * 2}% ${52 + shade * 2.2}%)`;
+      const x2 = Math.min(x + 2, W);
+      const y2 = Math.min(y + 1, D);
+      planks.push(
+        <polygon
+          key={`${x}-${y}`}
+          points={pts(iso(x, y), iso(x2, y), iso(x2, y2), iso(x, y2))}
+          fill={col}
+          stroke="rgba(70,35,15,.35)"
+          strokeWidth=".8"
+        />,
+      );
+    }
+  }
+
+  const tap = (t: HallTable) => canTap && onTap(t);
+  const onKey = (t: HallTable) => (e: KeyboardEvent) => {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      tap(t);
+    }
+  };
+
+  // depth order: farther tables first
+  const order = tables
+    .map((t, i) => ({ t, i, p: tableAt(i) }))
+    .sort((a, b) => a.p.x + a.p.y - (b.p.x + b.p.y));
+
+  // a rectangle drawn flat on a wall: u along the wall (floor units), v up from the floor (pixels)
+  const wq = (side: "back" | "side", u: number, v: number, w: number, h: number) => {
+    const at = (uu: number, vv: number) => {
+      const p = side === "back" ? iso(uu, 0) : iso(0, D - uu);
+      return { x: p.x, y: p.y - vv };
+    };
+    return pts(at(u, v), at(u + w, v), at(u + w, v + h), at(u, v + h));
+  };
+  const windows = Array.from(
+    { length: Math.max(1, Math.floor((D - 3.5) / 4)) },
+    (_, k) => 3.4 + k * 4,
+  );
+  const signAt = { x: iso(W * 0.5, 0).x, y: iso(W * 0.5, 0).y - 126 };
+
   return (
-    <div className={`hall ${barBusy ? "bar-busy" : ""}`} style={{ height }} dir="ltr">
-      <style>{HALL_CSS}</style>
-      <HallBackdrop ar={ar} />
-      <span className="hall-waiter-roam" aria-hidden>
-        <Waiter tray />
-      </span>
+    <div className={`iso-hall ${barBusy ? "bar-busy" : ""}`} dir="ltr">
+      <style>{ISO_CSS + waiterCss}</style>
+      <svg
+        viewBox={`0 0 ${width} ${height}`}
+        width="100%"
+        role="img"
+        aria-label={ar ? "الصالة" : "Café floor"}
+      >
+        <defs>
+          <filter id="iso-soft" x="-20%" y="-40%" width="140%" height="180%">
+            <feDropShadow dx="0" dy="2" stdDeviation="2" floodOpacity=".35" />
+          </filter>
+          <radialGradient id="iso-pool">
+            <stop offset="0" stopColor="#ffd99a" stopOpacity=".55" />
+            <stop offset="1" stopColor="#ffd99a" stopOpacity="0" />
+          </radialGradient>
+          <radialGradient id="iso-rug">
+            <stop offset="0" stopColor="#8e2f25" stopOpacity=".55" />
+            <stop offset=".7" stopColor="#8e2f25" stopOpacity=".35" />
+            <stop offset="1" stopColor="#8e2f25" stopOpacity="0" />
+          </radialGradient>
+          <linearGradient id="iso-sky" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stopColor="#7cc3f0" />
+            <stop offset="1" stopColor="#d9f0ff" />
+          </linearGradient>
+          <linearGradient id="iso-wood" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stopColor="#e2aa6d" />
+            <stop offset="1" stopColor="#a8683a" />
+          </linearGradient>
+          <radialGradient id="iso-vignette" cx="50%" cy="45%" r="70%">
+            <stop offset=".6" stopColor="#000" stopOpacity="0" />
+            <stop offset="1" stopColor="#1a0c04" stopOpacity=".5" />
+          </radialGradient>
+        </defs>
 
-      {tables.map((t, i) => {
-        const col = i % cols;
-        const row = Math.floor(i / cols);
-        const stagger = cols > 1 ? (row % 2 ? 3.5 : -3.5) : 0;
-        const left = 8 + (col + 0.5) * (84 / cols) + stagger;
-        const top = BAR_H + row * ROW_H;
-        const style = {
-          left: `${left}%`,
-          top,
-          // the door (bottom right) and the bar (top centre), seen from this table
-          "--door-x": `${93 - left}cqw`,
-          "--door-y": `${height - top - 30}px`,
-          "--bar-x": `${50 - left}cqw`,
-          "--bar-y": `${108 - top}px`,
-        } as CSSProperties;
-        const busy = Boolean(t.id);
-        const stage = t.stage;
-        return (
-          <button
-            key={t.label}
-            type="button"
-            className={`hall-table ${busy ? "is-busy" : ""} ${stage ? `stage-${stage}` : ""}`}
-            style={style}
-            disabled={!canTap}
-            onClick={() => onTap(t)}
-            aria-label={
-              busy
-                ? ar
-                  ? `ترابيزة ${t.label}: اضغط للطلب`
-                  : `Table ${t.label}: tap to order`
-                : ar
-                  ? `ترابيزة ${t.label}: اضغط عشان تقعّد زباين`
-                  : `Table ${t.label}: tap to seat guests`
-            }
-          >
-            <span className="hall-rug" />
-            {SEATS.map((s, k) => (
-              <span
-                key={`c${k}`}
-                className={`hall-chair ${k >= 2 ? "is-side" : ""}`}
-                style={
-                  {
-                    left: s.x + 4,
-                    top: s.y + 16,
-                    zIndex: s.z - 1,
-                    "--seat": CHAIR_COLORS[(i + k) % CHAIR_COLORS.length],
-                  } as CSSProperties
-                }
+        {/* walls */}
+        <polygon
+          points={pts(
+            iso(0, 0),
+            iso(W, 0),
+            { x: iso(W, 0).x, y: iso(W, 0).y - WALL },
+            { x: iso(0, 0).x, y: iso(0, 0).y - WALL },
+          )}
+          fill="#f3e4cc"
+        />
+        <polygon
+          points={pts(
+            iso(0, 0),
+            iso(0, D),
+            { x: iso(0, D).x, y: iso(0, D).y - WALL },
+            { x: iso(0, 0).x, y: iso(0, 0).y - WALL },
+          )}
+          fill="#e6d2b2"
+        />
+        {/* wood panelling, windows with passing clouds, the menu board, shelves and the 20s sign */}
+        <polygon points={wq("back", 0, 0, W, 58)} fill="#6b3f20" />
+        <polygon points={wq("back", 0, 56, W, 5)} fill="#c99863" />
+        {Array.from({ length: Math.floor(W / 1.4) }, (_, k) => (
+          <polygon key={`bp${k}`} points={wq("back", 0.3 + k * 1.4, 10, 1, 38)} fill="#7a4a27" />
+        ))}
+        <polygon points={wq("side", 0, 0, D, 58)} fill="#5c3519" />
+        <polygon points={wq("side", 0, 56, D, 5)} fill="#c99863" />
+        {Array.from({ length: Math.floor(D / 1.4) }, (_, k) => (
+          <polygon key={`sp${k}`} points={wq("side", 0.3 + k * 1.4, 10, 1, 38)} fill="#6b3f20" />
+        ))}
+        {windows.map((u, k) => (
+          <g key={`w${k}`}>
+            <polygon points={wq("side", u - 0.15, 72, 2.9, 78)} fill="#5c3519" />
+            <polygon points={wq("side", u, 78, 2.6, 66)} fill="url(#iso-sky)" />
+            <g className="iso-cloud" style={{ animationDelay: `${k * -5}s` }}>
+              <polygon points={wq("side", u + 0.3, 118, 1, 10)} fill="#fff" opacity=".9" />
+              <polygon points={wq("side", u + 0.5, 124, 0.6, 8)} fill="#fff" opacity=".9" />
+            </g>
+            <polygon points={wq("side", u + 1.25, 78, 0.1, 66)} fill="#5c3519" />
+            <polygon points={wq("side", u, 110, 2.6, 3)} fill="#5c3519" />
+            <polygon points={wq("side", u - 0.3, 66, 3.2, 7)} fill="#c99863" />
+            <polygon points={wq("side", u + 0.2, 73, 0.7, 14)} fill="#3f8a3a" />
+            <polygon points={wq("side", u + 1.7, 73, 0.6, 10)} fill="#d68a1c" />
+          </g>
+        ))}
+        <polygon points={wq("back", W * 0.06, 74, 2.4, 70)} fill="#6b3f20" />
+        <polygon points={wq("back", W * 0.06 + 0.15, 78, 2.1, 62)} fill="#2d2a26" />
+        {[0, 1, 2, 3, 4].map((k) => (
+          <polygon
+            key={`mb${k}`}
+            points={wq("back", W * 0.06 + 0.4, 126 - k * 10, 1.6 - (k % 2) * 0.4, 3)}
+            fill="#f3e4cc"
+            opacity=".65"
+          />
+        ))}
+        <polygon points={wq("back", W * 0.78, 84, 2.2, 52)} fill="#c99863" />
+        <polygon points={wq("back", W * 0.78 + 0.15, 89, 1.9, 42)} fill="url(#iso-wood)" />
+        <polygon points={wq("back", W * 0.78 + 0.6, 100, 0.9, 20)} fill="#c0392b" opacity=".8" />
+        <polygon points={wq("back", W * 0.3, 84, W * 0.4, 4)} fill="#4a2a14" />
+        {Array.from({ length: Math.floor((W * 0.4) / 0.5) }, (_, k) => (
+          <polygon
+            key={`jar${k}`}
+            points={wq("back", W * 0.3 + 0.15 + k * 0.5, 88, 0.32, 10 + (k % 3) * 3)}
+            fill={["#d68a1c", "#f3e4cc", "#16806f", "#c0392b"][k % 4]}
+          />
+        ))}
+        <text
+          x="0"
+          y="0"
+          textAnchor="middle"
+          fontFamily="Georgia, serif"
+          fontWeight="900"
+          fontSize="40"
+          fill="#6b3f20"
+          transform={`translate(${signAt.x} ${signAt.y}) skewY(${(Math.atan2(TH, TW) * 180) / Math.PI})`}
+        >
+          20s
+        </text>
+        <text
+          x="0"
+          y="16"
+          textAnchor="middle"
+          fontFamily="system-ui, sans-serif"
+          fontWeight="700"
+          fontSize="10"
+          letterSpacing="3"
+          fill="#a8683a"
+          transform={`translate(${signAt.x} ${signAt.y}) skewY(${(Math.atan2(TH, TW) * 180) / Math.PI})`}
+        >
+          SPECIALTY COFFEE
+        </text>
+        {/* the entrance, on the side wall near the front */}
+        <polygon points={wq("side", 0.5, 0, 2, 96)} fill="#4a2a14" />
+        <polygon points={wq("side", 0.65, 0, 1.7, 88)} fill="#16806f" />
+        <polygon points={wq("side", 0.8, 40, 1.4, 40)} fill="url(#iso-sky)" opacity=".8" />
+
+        {/* floor */}
+        <g>{planks}</g>
+        <polygon
+          points={pts(iso(0, 0), iso(W, 0), iso(W, D), iso(0, D))}
+          fill="url(#iso-vignette)"
+        />
+
+        {/* the bar: back shelf, barista, counter with the machine and cakes */}
+        <IsoBox
+          iso={iso}
+          x={W * 0.3}
+          y={0.15}
+          w={W * 0.4}
+          d={0.7}
+          h={70}
+          top="#8a5530"
+          left="#5c3519"
+          right="#6b3f20"
+        />
+        <g
+          transform={`translate(${iso(W * 0.5, 1.6).x} ${iso(W * 0.5, 1.6).y})`}
+          className="iso-barista"
+        >
+          <Person cast={5} />
+        </g>
+        <IsoBox
+          iso={iso}
+          x={W * 0.28}
+          y={2}
+          w={W * 0.44}
+          d={1}
+          h={44}
+          top="#e9c48d"
+          left="#5c3519"
+          right="#7a4a27"
+        />
+        <IsoBox
+          iso={iso}
+          x={W * 0.33}
+          y={2.15}
+          w={1.1}
+          d={0.7}
+          h={22}
+          z={44}
+          top="#d9d9d9"
+          left="#8d8d8d"
+          right="#b5b5b5"
+        />
+        <g
+          transform={`translate(${iso(W * 0.33 + 0.55, 2.5).x} ${iso(W * 0.33 + 0.55, 2.5).y - 70})`}
+        >
+          <rect className="iso-steam" x="-3" y="-6" width="4" height="14" rx="2" fill="#fff" />
+          <rect
+            className="iso-steam"
+            x="4"
+            y="-6"
+            width="4"
+            height="14"
+            rx="2"
+            fill="#fff"
+            style={{ animationDelay: "1s" }}
+          />
+          <circle className="iso-machine-light" cx="10" cy="14" r="2.4" />
+        </g>
+        <IsoBox
+          iso={iso}
+          x={W * 0.58}
+          y={2.1}
+          w={1.4}
+          d={0.8}
+          h={18}
+          z={44}
+          top="rgba(220,240,255,.55)"
+          left="rgba(200,225,245,.45)"
+          right="rgba(210,235,250,.5)"
+        />
+        {[0, 1, 2].map((k) => {
+          const p = iso(W * 0.58 + 0.3 + k * 0.4, 2.5);
+          return (
+            <ellipse
+              key={k}
+              cx={p.x}
+              cy={p.y - 50}
+              rx="5"
+              ry="3.5"
+              fill={["#f2a7bd", "#7a4a27", "#f4e3a1"][k]}
+            />
+          );
+        })}
+
+        {/* pendant lights and their pools of light */}
+        {Array.from({ length: cols }, (_, k) => {
+          const f = iso(1.2 + k * CELL + CELL / 2, BAR_DEPTH + 0.6 + CELL / 2);
+          return (
+            <g key={k}>
+              <ellipse
+                cx={f.x}
+                cy={f.y}
+                rx="120"
+                ry="60"
+                fill="url(#iso-pool)"
+                className="iso-pool"
+                style={{ animationDelay: `${k * -1.2}s` }}
               />
-            ))}
+            </g>
+          );
+        })}
 
-            {t.seated.slice(0, 4).map((c, k) => {
-              const s = SEATS[k]!;
-              return (
-                <span
-                  key={`${t.id}-${k}`}
-                  className={`hall-guest is-in habit-${(c + k) % 4}`}
-                  style={{ left: s.x, top: s.y, zIndex: s.z, animationDelay: `${k * 0.3}s` }}
-                >
-                  <FloorGuest index={c % CAST.length} state="in" delay={0} />
-                </span>
-              );
-            })}
-            {t.leaving.slice(0, 4).map((c, k) => {
-              const s = SEATS[k]!;
-              return (
-                <span
-                  key={`${t.leavingId}-out-${k}`}
-                  className="hall-guest is-out"
-                  style={{ left: s.x, top: s.y, zIndex: 6, animationDelay: `${0.9 + k * 0.25}s` }}
-                >
-                  <FloorGuest index={c % CAST.length} state="in" delay={0} />
-                </span>
-              );
-            })}
+        {/* plants and the entrance */}
+        <Plant at={iso(0.7, D - 0.8)} />
+        <Plant at={iso(W - 0.6, 0.6)} tall />
+        <Plant at={iso(0.6, BAR_DEPTH - 0.4)} tall />
+        <g transform={`translate(${door.x} ${door.y})`}>
+          <ellipse cx="0" cy="0" rx="30" ry="13" fill="#16806f" opacity=".55" />
+          <Pill x={0} y={-112} text={ar ? "المدخل" : "Entrance"} bg="#16806f" ar={ar} />
+        </g>
 
-            {/* the table: cups appear once the order is served */}
-            <span className="hall-top">
+        {/* tables, far to near */}
+        {order.map(({ t, i, p }) => {
+          const c = iso(p.x, p.y);
+          const busy = Boolean(t.id);
+          const stage = t.stage;
+          const seatsW = [
+            { dx: -1.3, dy: 0, far: true },
+            { dx: 0, dy: -1.3, far: true },
+            { dx: 1.3, dy: 0, far: false },
+            { dx: 0, dy: 1.3, far: false },
+          ].map((s) => ({ ...s, p: iso(p.x + s.dx, p.y + s.dy) }));
+          const style = {
+            "--door-x": `${door.x - c.x}px`,
+            "--door-y": `${door.y - c.y}px`,
+            "--bar-x": `${barSpot.x - c.x}px`,
+            "--bar-y": `${barSpot.y - c.y}px`,
+          } as CSSProperties;
+          const guest = (k: number) => t.seated[k];
+          const renderGuest = (k: number, far: boolean, at: Pt) => {
+            const g = guest(k);
+            if (g == null) return null;
+            return (
+              <g key={`${t.id}-${k}`} transform={`translate(${at.x - c.x} ${at.y - c.y - 10})`}>
+                <g className="iso-in" style={{ animationDelay: `${k * 0.3}s` }}>
+                  <Person
+                    cast={g}
+                    back={!far}
+                    habit={(g + k) % 4}
+                    cup={stage === "served" && far}
+                  />
+                </g>
+              </g>
+            );
+          };
+          return (
+            <g
+              key={t.label}
+              className={`iso-table ${busy ? "is-busy" : ""} ${canTap ? "can-tap" : ""}`}
+              transform={`translate(${c.x} ${c.y})`}
+              style={style}
+              role="button"
+              tabIndex={canTap ? 0 : -1}
+              aria-label={
+                busy
+                  ? ar
+                    ? `ترابيزة ${t.label}: اضغط للطلب`
+                    : `Table ${t.label}: tap to order`
+                  : ar
+                    ? `ترابيزة ${t.label}: اضغط عشان تقعّد زباين`
+                    : `Table ${t.label}: tap to seat guests`
+              }
+              onClick={() => tap(t)}
+              onKeyDown={onKey(t)}
+            >
+              <ellipse cx="0" cy="4" rx="96" ry="48" fill="url(#iso-rug)" />
+              <ellipse className="iso-hit" cx="0" cy="-10" rx="92" ry="62" fill="transparent" />
+              {/* far chairs and the guests on them */}
+              {seatsW
+                .filter((s) => s.far)
+                .map((s, k) => (
+                  <g key={`fc${k}`}>
+                    <Chair
+                      at={{ x: s.p.x - c.x, y: s.p.y - c.y }}
+                      color={CHAIR[(i + k) % 4]!}
+                      facing="front"
+                    />
+                    {renderGuest(k, true, s.p)}
+                  </g>
+                ))}
+              {/* the table */}
+              <ellipse cx="0" cy="6" rx="34" ry="13" fill="rgba(0,0,0,.28)" />
+              <rect x="-4" y="-22" width="8" height="26" fill="#4a2a14" />
+              <ellipse cx="0" cy="3" rx="16" ry="6" fill="#3a2010" />
+              <ellipse cx="0" cy="-20" rx="44" ry="21" fill="#7a4523" />
+              <ellipse cx="0" cy="-24" rx="44" ry="21" fill="url(#iso-wood)" />
+              <ellipse cx="-8" cy="-28" rx="22" ry="8" fill="#fff" opacity=".12" />
+              {busy && (
+                <ellipse
+                  cx="0"
+                  cy="-24"
+                  rx="47"
+                  ry="23"
+                  fill="none"
+                  stroke="#ffd166"
+                  strokeWidth="3"
+                  className="iso-glow"
+                />
+              )}
               {stage === "served" &&
                 t.seated.slice(0, 4).map((_, k) => (
-                  <span
+                  <g
                     key={`cup${t.round}-${k}`}
-                    className="hall-cup"
-                    style={{ left: 26 + k * 19, animationDelay: `${2.1 + k * 0.12}s` }}
+                    className="iso-cup"
+                    style={{ animationDelay: `${2.2 + k * 0.12}s` }}
+                    transform={`translate(${-18 + k * 12} ${-26 + (k % 2) * 6})`}
                   >
-                    <span className="hall-steam" style={{ animationDelay: `${k * 0.7}s` }} />
-                  </span>
+                    <ellipse cx="0" cy="3" rx="5" ry="2" fill="#ddd" />
+                    <rect x="-3.5" y="-4" width="7" height="7" rx="1.5" fill="#fff" />
+                    <ellipse cx="0" cy="-4" rx="3.5" ry="1.3" fill="#6b3f20" />
+                    <rect
+                      className="iso-steam small"
+                      x="-1"
+                      y="-14"
+                      width="2"
+                      height="8"
+                      rx="1"
+                      fill="#fff"
+                      style={{ animationDelay: `${k * 0.6}s` }}
+                    />
+                  </g>
                 ))}
-              <span className="hall-name">{t.label}</span>
-            </span>
-            <span className="hall-leg" />
-            <span className="hall-foot" />
-
-            {/* the story of the order */}
-            {stage === "ordering" && (
-              <span className="hall-waiter-note" aria-hidden>
-                <Waiter pad />
-              </span>
-            )}
-            {stage === "preparing" && (
-              <span key={`ticket-${t.round}`} className="hall-ticket" aria-hidden>
-                🧾
-              </span>
-            )}
-            {stage === "served" && (
-              <span key={`tray-${t.round}`} className="hall-delivery" aria-hidden>
-                <Waiter tray />
-              </span>
-            )}
-            {t.leaving.length > 0 && (
-              <span key={`paid-${t.leavingId}`} className="hall-paid">
-                {ar ? "تم الدفع 💵" : "Paid 💵"}
-              </span>
-            )}
-
-            {busy ? (
-              <span className="hall-bubble" dir={ar ? "rtl" : "ltr"}>
-                <b>{t.total}</b>
-                {t.minutes != null && (
-                  <small>
-                    {" "}
-                    · {t.minutes}
-                    {ar ? "د" : "m"}
-                  </small>
-                )}
-              </span>
-            ) : (
-              <span className="hall-free">{ar ? "فاضية" : "free"}</span>
-            )}
-            {stage && (
-              <span
-                key={`st-${stage}-${t.round}`}
-                className={`hall-stage is-${stage}`}
-                dir={ar ? "rtl" : "ltr"}
+              <text
+                x="0"
+                y="-19"
+                textAnchor="middle"
+                fontSize="16"
+                fontWeight="900"
+                fill="#5a2f12"
+                fontFamily="system-ui, sans-serif"
               >
-                {stage === "preparing" && <span className="hall-ring" />}
-                {ar ? STAGE_TEXT[stage].ar : STAGE_TEXT[stage].en}
-              </span>
-            )}
-          </button>
-        );
-      })}
+                {t.label}
+              </text>
+              {/* near chairs and the guests on them, seen from behind */}
+              {seatsW
+                .filter((s) => !s.far)
+                .map((s, k) => (
+                  <g key={`nc${k}`}>
+                    <Chair
+                      at={{ x: s.p.x - c.x, y: s.p.y - c.y }}
+                      color={CHAIR[(i + k + 2) % 4]!}
+                      facing="back"
+                    />
+                    {renderGuest(k + 2, false, s.p)}
+                  </g>
+                ))}
+              {/* leaving guests */}
+              {t.leaving.slice(0, 4).map((g, k) => {
+                const s = seatsW[k]!;
+                return (
+                  <g
+                    key={`${t.leavingId}-out-${k}`}
+                    transform={`translate(${s.p.x - c.x} ${s.p.y - c.y - 10})`}
+                  >
+                    <g className="iso-out" style={{ animationDelay: `${0.9 + k * 0.25}s` }}>
+                      <Person cast={g} />
+                    </g>
+                  </g>
+                );
+              })}
+
+              {/* the order's story */}
+              {stage === "ordering" && (
+                <g transform="translate(58 -4)">
+                  <g className="iso-come">
+                    <Waiter pad />
+                  </g>
+                </g>
+              )}
+              {stage === "preparing" && (
+                <g key={`ticket-${t.round}`} className="iso-ticket">
+                  <rect
+                    x="-8"
+                    y="-60"
+                    width="16"
+                    height="20"
+                    rx="2"
+                    fill="#fffbe8"
+                    stroke="#c9b98a"
+                  />
+                  <path d="M-5 -54 h10 M-5 -50 h10 M-5 -46 h6" stroke="#9a8a60" strokeWidth="1" />
+                </g>
+              )}
+              {stage === "served" && (
+                <g key={`tray-${t.round}`} transform="translate(56 0)">
+                  <g className="iso-deliver">
+                    <Waiter tray />
+                  </g>
+                </g>
+              )}
+              {t.leaving.length > 0 && (
+                <Pill
+                  key={`paid-${t.leavingId}`}
+                  x={0}
+                  y={-122}
+                  text={ar ? "تم الدفع 💵" : "Paid 💵"}
+                  bg="#ffd166"
+                  fg="#3b2416"
+                  className="iso-paid"
+                  ar={ar}
+                />
+              )}
+
+              {busy && t.total && (
+                <Pill
+                  x={0}
+                  y={-100}
+                  text={`${t.total}${t.minutes != null ? ` · ${t.minutes}${ar ? "د" : "m"}` : ""}`}
+                  bg="#fff6e0"
+                  fg="#7a2e0e"
+                  ar={ar}
+                />
+              )}
+              {stage && (
+                <Pill
+                  key={`st-${stage}-${t.round}`}
+                  x={0}
+                  y={36}
+                  text={ar ? STAGE_TEXT[stage].ar : STAGE_TEXT[stage].en}
+                  bg={STAGE_TEXT[stage].color}
+                  className="iso-stage"
+                  ar={ar}
+                />
+              )}
+              {!busy && (
+                <text
+                  x="0"
+                  y="40"
+                  textAnchor="middle"
+                  fontSize="12"
+                  fontWeight="700"
+                  fill="#fff3dd"
+                  opacity=".85"
+                  fontFamily="system-ui, sans-serif"
+                >
+                  {ar ? "فاضية · اضغط للجلوس" : "free · tap to seat"}
+                </text>
+              )}
+            </g>
+          );
+        })}
+
+        {/* the roaming waiter */}
+        <g className="iso-roam">
+          <Waiter tray />
+        </g>
+      </svg>
     </div>
   );
 }
 
-function HallBackdrop({ ar }: { ar: boolean }) {
+function Plant({ at, tall = false }: { at: Pt; tall?: boolean }) {
+  const h = tall ? 46 : 30;
   return (
-    <div className="hall-backdrop" aria-hidden>
-      <div className="hall-wall">
-        <div className="hall-window" style={{ left: "4%" }}>
-          <span className="hall-cloud" />
-          <span className="hall-cloud small" style={{ animationDelay: "-11s" }} />
-        </div>
-        <div className="hall-window" style={{ left: "19%" }}>
-          <span className="hall-cloud" style={{ animationDelay: "-7s" }} />
-        </div>
-        <div className="hall-board">
-          <b>MENU</b>
-          <i />
-          <i />
-          <i />
-        </div>
-        <div className="hall-sign">
-          20s <small>SPECIALTY COFFEE</small>
-        </div>
-        <div className="hall-frame" style={{ right: "22%" }} />
-        <div className="hall-window" style={{ right: "4%" }}>
-          <span className="hall-cloud" style={{ animationDelay: "-3s" }} />
-        </div>
-        <div className="hall-bar">
-          <span className="hall-pendant" style={{ left: "18%" }} />
-          <span className="hall-pendant" style={{ left: "50%" }} />
-          <span className="hall-pendant" style={{ left: "82%" }} />
-          <span className="hall-barista">
-            <FloorGuest index={5} state="in" />
-          </span>
-          <span className="hall-machine">
-            <span className="hall-steam big" />
-            <span className="hall-steam big" style={{ animationDelay: "1.1s", left: 30 }} />
-            <span className="hall-light" />
-          </span>
-          <span className="hall-grinder" />
-          <span className="hall-cakes" />
-          <span className="hall-counter" />
-        </div>
-      </div>
-      {[12, 37, 63, 88].map((x, i) => (
-        <span
-          key={x}
-          className="hall-lamp"
-          style={{ left: `${x}%`, animationDelay: `${i * -1.3}s` }}
-        >
-          <span className="hall-glow" />
-        </span>
-      ))}
-      <span className="hall-plant" style={{ left: 10, bottom: 18 }} />
-      <span className="hall-plant tall" style={{ left: 8, top: 132 }} />
-      <span className="hall-plant tall" style={{ right: 8, top: 132 }} />
-      <span className="hall-door">
-        <span>{ar ? "المدخل" : "Entrance"}</span>
-      </span>
-      <span className="hall-vignette" />
-    </div>
+    <g transform={`translate(${at.x} ${at.y})`}>
+      <ellipse cx="0" cy="2" rx="14" ry="5" fill="rgba(0,0,0,.25)" />
+      <path d="M-11 0 L-9 -18 L9 -18 L11 0 Z" fill="#c4732d" />
+      <rect x="-10" y="-20" width="20" height="4" rx="1" fill="#a65a1d" />
+      <g className="iso-leaves">
+        <ellipse cx="0" cy={-20 - h * 0.6} rx="13" ry={h * 0.5} fill="#3f8a3a" />
+        <ellipse cx="-9" cy={-22 - h * 0.35} rx="9" ry={h * 0.35} fill="#5aa955" />
+        <ellipse cx="9" cy={-22 - h * 0.4} rx="9" ry={h * 0.35} fill="#4c9a46" />
+        <ellipse cx="-3" cy={-22 - h * 0.8} rx="6" ry="4" fill="#7cc46f" opacity=".8" />
+      </g>
+    </g>
   );
 }
 
-/** The 20s waiter: white shirt, brown apron, bow tie. With a tray of drinks or a notepad. */
-function Waiter({ tray = false, pad = false }: { tray?: boolean; pad?: boolean }) {
-  return (
-    <svg viewBox="0 0 64 92" width="40" height="58" className="hall-waiter-svg">
-      {tray && (
-        <g className="hall-tray">
-          <rect x="32" y="32" width="28" height="3" rx="1.5" fill="#cfcfcf" />
-          <rect x="36" y="24" width="7" height="8" rx="2" fill="#fff" />
-          <rect x="47" y="24" width="7" height="8" rx="2" fill="#fff" />
-          <path d="M38 24 h3 M49 24 h3" stroke="#7a4a26" strokeWidth="2" />
-        </g>
-      )}
-      {pad && (
-        <g className="hall-pad">
-          <rect x="38" y="44" width="12" height="15" rx="1.5" fill="#fffbe8" stroke="#c9b98a" />
-          <path d="M40 48 h8 M40 51 h8 M40 54 h5" stroke="#9a8a60" strokeWidth="1" />
-          <path
-            className="hall-pencil"
-            d="M50 42 L44 54"
-            stroke="#e0a030"
-            strokeWidth="2.2"
-            strokeLinecap="round"
-          />
-        </g>
-      )}
-      <path
-        d={tray ? "M42 46 L48 35" : "M42 50 L44 56"}
-        stroke="#f1c9a5"
-        strokeWidth="4"
-        strokeLinecap="round"
-      />
-      <rect className="hall-leg-a" x="22" y="70" width="6" height="20" rx="3" fill="#2b2b2b" />
-      <rect className="hall-leg-b" x="33" y="70" width="6" height="20" rx="3" fill="#2b2b2b" />
-      <path d="M16 74 Q16 48 31 46 Q46 48 46 74 Z" fill="#fafafa" />
-      <path d="M21 58 L41 58 L43 77 L19 77 Z" fill="#6b3f20" />
-      <rect x="27" y="40" width="8" height="8" rx="3" fill="#f1c9a5" />
-      <ellipse cx="31" cy="25" rx="15" ry="17" fill="#f1c9a5" />
-      <path d="M16 22 Q16 7 31 7 Q46 7 46 22 Q39 14 31 17 Q23 14 16 22 Z" fill="#1f1a17" />
-      <ellipse cx="25" cy="27" rx="3" ry="4" fill="#1b1b1b" />
-      <ellipse cx="37" cy="27" rx="3" ry="4" fill="#1b1b1b" />
-      <circle cx="26" cy="25.5" r="1.1" fill="#fff" />
-      <circle cx="38" cy="25.5" r="1.1" fill="#fff" />
-      <ellipse cx="21" cy="32" rx="2.2" ry="1.2" fill="#f08c8c" opacity=".5" />
-      <ellipse cx="41" cy="32" rx="2.2" ry="1.2" fill="#f08c8c" opacity=".5" />
-      <path
-        d="M28 34 Q31 36.5 34 34"
-        stroke="#7a3b2e"
-        strokeWidth="1.3"
-        fill="none"
-        strokeLinecap="round"
-      />
-      <path d="M27 47 L31 49 L35 47 L35 51 L31 49 L27 51 Z" fill="#b5473a" />
-    </svg>
-  );
-}
+const ISO_CSS = `
+.iso-hall { position: relative; width: 100%; border-radius: 1.5rem; overflow: hidden;
+  background: radial-gradient(ellipse at 50% 0%, #3b2414, #1c1009 75%); box-shadow: 0 24px 48px -24px rgba(0,0,0,.7); }
+.iso-hall svg { display: block; }
+.iso-table { cursor: default; outline: none; }
+.iso-table.can-tap { cursor: pointer; }
+.iso-table.can-tap:hover > :not(.iso-hit), .iso-table:focus-visible > :not(.iso-hit) { filter: brightness(1.12); }
+.iso-table:focus-visible .iso-hit { stroke: #ffd166; stroke-width: 3; }
+.iso-glow { animation: iso-glow 2.4s ease-in-out infinite; }
+@keyframes iso-glow { 0%,100% { opacity: .9 } 50% { opacity: .35 } }
+.iso-pool { animation: iso-pool 5s ease-in-out infinite; mix-blend-mode: screen; }
+@keyframes iso-pool { 0%,100% { opacity: .9 } 50% { opacity: .65 } }
+.iso-cloud { animation: iso-cloud 18s linear infinite; }
+@keyframes iso-cloud { 0%,100% { transform: translate(0,0) } 50% { transform: translate(26px,-13px) } }
+.iso-steam { transform-box: fill-box; transform-origin: bottom; animation: iso-steam 2.2s ease-out infinite; opacity: 0; }
+.iso-hall.bar-busy .iso-steam { animation-duration: 1s; }
+@keyframes iso-steam { 0% { transform: translateY(6px) scaleY(.5); opacity: 0 } 30% { opacity: .85 } 100% { transform: translateY(-14px) translateX(3px) scaleY(1.2); opacity: 0 } }
+.iso-machine-light { fill: #4cd964; }
+.iso-hall.bar-busy .iso-machine-light { fill: #ffb020; animation: iso-blink .6s steps(2) infinite; }
+@keyframes iso-blink { 50% { opacity: .25 } }
+.iso-barista .iso-person { animation: iso-work 3s ease-in-out infinite; }
+.iso-hall.bar-busy .iso-barista .iso-person { animation-duration: .8s; }
+@keyframes iso-work { 0%,100% { transform: translateX(-6px) rotate(-3deg) } 50% { transform: translateX(6px) rotate(3deg) } }
+.iso-leaves { transform-box: fill-box; transform-origin: bottom; animation: iso-sway 6s ease-in-out infinite; }
+@keyframes iso-sway { 0%,100% { transform: rotate(-2deg) } 50% { transform: rotate(2deg) } }
 
-export const HALL_CSS = `
-.hall { position: relative; width: 100%; overflow: hidden; border-radius: 1.5rem; container-type: inline-size;
-  border: 1px solid #4a2c17; box-shadow: 0 20px 40px -20px rgba(0,0,0,.6);
-  background:
-    linear-gradient(90deg, rgba(255,255,255,.035) 50%, transparent 50%) 0 0 / 120px 120px,
-    repeating-linear-gradient(90deg, rgba(40,20,8,.22) 0 2px, transparent 2px 60px),
-    repeating-linear-gradient(0deg, rgba(40,20,8,.16) 0 2px, transparent 2px 30px),
-    linear-gradient(180deg, #b07a4a 0%, #9a663a 45%, #82532e 100%); }
-.hall-backdrop { position: absolute; inset: 0; pointer-events: none; }
-.hall-vignette { position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 40%, transparent 55%, rgba(30,15,5,.45) 100%); }
-.hall-wall { position: absolute; inset: 0 0 auto 0; height: 132px;
-  background: linear-gradient(180deg, #f4e9d8 0%, #eadbc2 62%, #3e2717 62%, #4c301b 100%); }
-.hall-wall::after { content: ""; position: absolute; left: 0; right: 0; top: 62%; height: 4px; background: #c79a62; }
-.hall-window { position: absolute; top: 12px; width: 12%; height: 58px; border: 5px solid #5a361d; border-radius: 8px 8px 4px 4px; overflow: hidden;
-  background: linear-gradient(180deg, #8fc9ee, #d6eefb); box-shadow: inset 0 0 0 2px #f4e9d8; }
-.hall-window::after { content: ""; position: absolute; left: 50%; top: 0; bottom: 0; width: 3px; background: #5a361d; }
-.hall-cloud { position: absolute; top: 12px; left: -44px; width: 40px; height: 14px; background: #fff; border-radius: 10px;
-  box-shadow: 13px -6px 0 2px #fff; animation: hall-cloud 22s linear infinite; }
-.hall-cloud.small { top: 30px; transform: scale(.6); }
-@keyframes hall-cloud { to { left: 120% } }
-.hall-board { position: absolute; left: 33%; top: 10px; width: 9%; height: 56px; background: #2d2a26; border: 4px solid #6b3f20; border-radius: 4px;
-  display: flex; flex-direction: column; align-items: center; gap: 4px; padding-top: 4px; }
-.hall-board b { font: 800 10px sans-serif; color: #f4e9d8; letter-spacing: .1em; }
-.hall-board i { display: block; width: 70%; height: 3px; border-radius: 2px; background: rgba(244,233,216,.55); }
-.hall-sign { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); font: 900 30px/1 Georgia, serif; color: #6b3f20; text-align: center;
-  text-shadow: 0 0 14px rgba(255,190,90,.65); animation: hall-neon 4s ease-in-out infinite; }
-.hall-sign small { display: block; font: 700 8px/1.6 sans-serif; letter-spacing: .25em; color: #8a5a33; }
-@keyframes hall-neon { 0%,100% { opacity: 1 } 50% { opacity: .85 } }
-.hall-frame { position: absolute; top: 14px; width: 7%; height: 44px; border: 4px solid #c79a62; border-radius: 3px;
-  background: linear-gradient(135deg, #e8b04b, #b5473a 55%, #2f6f6a); }
-.hall-bar { position: absolute; left: 35%; width: 30%; top: 70px; height: 62px; }
-.hall-counter { position: absolute; inset: 24px -2% 0 -2%; z-index: 4; border-radius: 8px 8px 0 0;
-  background: linear-gradient(180deg, #d9b07a 0 7px, #6b3f20 7px, #4a2a14); box-shadow: 0 6px 12px rgba(0,0,0,.35); }
-.hall-pendant { position: absolute; top: -70px; width: 2px; height: 62px; background: #2a1a0e; z-index: 5; }
-.hall-pendant::after { content: ""; position: absolute; left: -9px; bottom: -10px; width: 20px; height: 12px; border-radius: 10px 10px 2px 2px;
-  background: #e8b04b; box-shadow: 0 8px 22px 6px rgba(255,200,110,.55); }
-.hall-machine { position: absolute; left: 6%; top: 2px; width: 50px; height: 24px; z-index: 5; border-radius: 5px;
-  background: linear-gradient(180deg, #e2e2e2, #9a9a9a); box-shadow: inset 0 -4px 0 #777; }
-.hall-light { position: absolute; right: 6px; top: 6px; width: 5px; height: 5px; border-radius: 50%; background: #5ad06a; box-shadow: 0 0 6px #5ad06a; }
-.hall.bar-busy .hall-light { background: #ffb020; box-shadow: 0 0 8px #ffb020; animation: hall-blink .6s steps(2) infinite; }
-@keyframes hall-blink { 50% { opacity: .3 } }
-.hall-grinder { position: absolute; left: 26%; top: 0; width: 14px; height: 26px; z-index: 5; border-radius: 6px 6px 2px 2px;
-  background: linear-gradient(180deg, #5a361d 0 40%, #2d2d2d 40%); }
-.hall-cakes { position: absolute; right: 6%; top: 4px; width: 46px; height: 22px; z-index: 5; border-radius: 12px 12px 2px 2px;
-  background: radial-gradient(circle at 25% 70%, #f2c6d2 0 6px, transparent 7px), radial-gradient(circle at 55% 70%, #8a5a33 0 6px, transparent 7px),
-    radial-gradient(circle at 82% 70%, #f4e3a1 0 6px, transparent 7px), rgba(220,240,255,.35); border: 1px solid rgba(255,255,255,.7); }
-.hall-barista { position: absolute; left: 50%; top: -18px; z-index: 3; transform: translateX(-50%) scale(.9); animation: hall-barista 3s ease-in-out infinite; }
-.hall.bar-busy .hall-barista { animation-duration: .9s; }
-@keyframes hall-barista { 0%,100% { transform: translateX(-50%) scale(.9) rotate(-3deg) } 50% { transform: translateX(-40%) scale(.9) rotate(4deg) } }
-.hall-steam { position: absolute; left: 12px; top: -10px; width: 4px; height: 12px; border-radius: 4px; background: rgba(255,255,255,.8);
-  animation: hall-steam 2.2s ease-out infinite; }
-.hall-steam.big { width: 6px; height: 18px; top: -18px; }
-.hall.bar-busy .hall-steam.big { animation-duration: 1s; }
-@keyframes hall-steam { 0% { transform: translateY(4px) scaleY(.6); opacity: 0 } 30% { opacity: .9 } 100% { transform: translateY(-14px) translateX(3px) scaleY(1.2); opacity: 0 } }
-.hall-lamp { position: absolute; top: 0; width: 2px; height: 30px; background: #2a1a0e; transform-origin: top center; animation: hall-swing 5s ease-in-out infinite; z-index: 1; }
-.hall-lamp::after { content: ""; position: absolute; left: -12px; top: 28px; width: 26px; height: 13px; border-radius: 14px 14px 3px 3px; background: #2f6f6a; }
-.hall-glow { position: absolute; left: -46px; top: 38px; width: 94px; height: 80px; border-radius: 50%;
-  background: radial-gradient(ellipse at top, rgba(255,214,140,.5), transparent 70%); }
-@keyframes hall-swing { 0%,100% { transform: rotate(-3deg) } 50% { transform: rotate(3deg) } }
-.hall-plant { position: absolute; width: 36px; height: 48px; border-radius: 0 0 6px 6px; transform-origin: bottom center; animation: hall-sway 6s ease-in-out infinite;
-  background: radial-gradient(circle at 50% 20%, #5aa955 0 14px, transparent 15px), radial-gradient(circle at 22% 36%, #3f8a3a 0 11px, transparent 12px),
-    radial-gradient(circle at 78% 36%, #6cbf62 0 11px, transparent 12px), linear-gradient(180deg, transparent 60%, #c4732d 60%, #a65a1d); }
-.hall-plant.tall { height: 64px; width: 40px; }
-@keyframes hall-sway { 0%,100% { transform: rotate(-2deg) } 50% { transform: rotate(2deg) } }
-.hall-door { position: absolute; right: 16px; bottom: 0; width: 84px; height: 12px; border-radius: 6px 6px 0 0; background: #2f6f6a; }
-.hall-door span { position: absolute; left: 50%; top: -20px; transform: translateX(-50%); font: 700 11px sans-serif; color: #fff; background: #2f6f6a; padding: 2px 10px; border-radius: 6px; white-space: nowrap; }
+/* people */
+.iso-person, .iso-head, .iso-arm { transform-box: fill-box; }
+.iso-head { transform-origin: 50% 100%; }
+.iso-arm { transform-origin: 80% 10%; }
+.habit-0 .iso-head { animation: iso-chat 2.8s ease-in-out infinite; }
+.habit-1 .iso-head { animation: iso-nod 3.4s ease-in-out infinite; }
+.habit-2 { animation: iso-laugh 2.2s ease-in-out infinite; }
+.habit-3 .iso-head { animation: iso-chat 4.2s ease-in-out infinite reverse; }
+.iso-arm { animation: iso-sip 4s ease-in-out infinite; }
+.iso-eyes { animation: iso-blink-eyes 4.5s infinite; transform-box: fill-box; transform-origin: center; }
+@keyframes iso-chat { 0%,100% { transform: rotate(0) } 25% { transform: rotate(-7deg) } 50% { transform: rotate(5deg) } 75% { transform: rotate(-3deg) } }
+@keyframes iso-nod { 0%,55%,100% { transform: translateY(0) } 65% { transform: translateY(2px) } 75% { transform: translateY(0) } 85% { transform: translateY(2px) } }
+@keyframes iso-laugh { 0%,100% { transform: translateY(0) } 20% { transform: translateY(-3px) } 40% { transform: translateY(0) } 60% { transform: translateY(-2px) } }
+@keyframes iso-sip { 0%,60%,100% { transform: rotate(0) } 70%,88% { transform: rotate(-40deg) translate(-2px,-4px) } }
+@keyframes iso-blink-eyes { 0%,92%,100% { transform: scaleY(1) } 95% { transform: scaleY(.1) } }
+.iso-in { animation: iso-walk-in 1.8s cubic-bezier(.3,.7,.4,1) both; }
+.iso-out { animation: iso-walk-out 2.2s ease-in both; }
+@keyframes iso-walk-in { 0% { transform: translate(var(--door-x), var(--door-y)); opacity: 0 } 8% { opacity: 1 } 85% { transform: translate(0,-5px) } 100% { transform: translate(0,0); opacity: 1 } }
+@keyframes iso-walk-out { 0% { transform: translate(0,0); opacity: 1 } 15% { transform: translate(0,-8px) } 90% { opacity: 1 } 100% { transform: translate(var(--door-x), var(--door-y)); opacity: 0 } }
 
-/* the roaming waiter walks the aisle in front of the bar */
-.hall-waiter-roam { position: absolute; top: 118px; left: 4%; z-index: 40; animation: hall-patrol 18s linear infinite; }
-.hall-waiter-svg { display: block; animation: hall-step .45s ease-in-out infinite; overflow: visible; }
-@keyframes hall-patrol { 0% { left: 4%; transform: scaleX(1) } 48% { left: 90%; transform: scaleX(1) } 50% { left: 90%; transform: scaleX(-1) }
-  98% { left: 4%; transform: scaleX(-1) } 100% { left: 4%; transform: scaleX(1) } }
-@keyframes hall-step { 0%,100% { transform: translateY(0) } 50% { transform: translateY(-3px) } }
-.hall-leg-a { animation: hall-leg .45s ease-in-out infinite; transform-origin: 25px 70px; }
-.hall-leg-b { animation: hall-leg .45s ease-in-out infinite reverse; transform-origin: 36px 70px; }
-@keyframes hall-leg { 0%,100% { transform: rotate(12deg) } 50% { transform: rotate(-12deg) } }
-
-/* a table */
-.hall-table { position: absolute; width: 166px; height: 132px; transform: translateX(-50%); border: 0; background: none; padding: 0; cursor: pointer; z-index: 10;
-  transition: filter .2s, transform .2s; }
-.hall-table:disabled { cursor: default; }
-.hall-table:not(:disabled):hover { filter: brightness(1.1) drop-shadow(0 0 12px rgba(255,210,140,.6)); transform: translateX(-50%) translateY(-3px); }
-.hall-table:focus-visible { outline: 3px solid #fcd34d; outline-offset: 4px; border-radius: 18px; }
-.hall-rug { position: absolute; left: -2px; top: 36px; width: 170px; height: 84px; border-radius: 50%;
-  background: radial-gradient(ellipse, rgba(120,40,30,.28), rgba(120,40,30,.12) 60%, transparent 72%); }
-.hall-chair { position: absolute; width: 28px; height: 40px; border-radius: 11px 11px 4px 4px;
-  background: linear-gradient(180deg, var(--seat) 0 55%, #3f2210 55%); box-shadow: inset 0 -5px 0 rgba(0,0,0,.25), 0 2px 3px rgba(0,0,0,.3); }
-.hall-chair.is-side { height: 34px; }
-.hall-guest { position: absolute; transform-origin: 50% 90%; }
-.hall-guest svg, .hall-barista svg { display: block; animation: none; }
-.hall-guest.is-in { animation: hall-walk-in 1.8s cubic-bezier(.3,.7,.4,1) both; }
-.hall-guest.is-in.habit-0 svg { animation: hall-chat 2.8s ease-in-out 1.8s infinite; }
-.hall-guest.is-in.habit-1 svg { animation: hall-nod 3.4s ease-in-out 1.8s infinite; }
-.hall-guest.is-in.habit-2 svg { animation: hall-laugh 2.2s ease-in-out 1.8s infinite; }
-.hall-guest.is-in.habit-3 svg { animation: hall-sip 4s ease-in-out 1.8s infinite; }
-.hall-guest.is-out { animation: hall-walk-out 2.2s ease-in both; }
-@keyframes hall-walk-in { 0% { transform: translate(var(--door-x), var(--door-y)); opacity: 0 } 8% { opacity: 1 }
-  85% { transform: translate(0, -5px) } 100% { transform: translate(0,0); opacity: 1 } }
-@keyframes hall-walk-out { 0% { transform: translate(0,0); opacity: 1 } 15% { transform: translate(0,-7px) } 90% { opacity: 1 }
-  100% { transform: translate(var(--door-x), var(--door-y)); opacity: 0 } }
-@keyframes hall-chat { 0%,100% { transform: rotate(0) } 25% { transform: rotate(-6deg) } 50% { transform: rotate(4deg) } 75% { transform: rotate(-3deg) } }
-@keyframes hall-nod { 0%,60%,100% { transform: translateY(0) } 70% { transform: translateY(2px) } 80% { transform: translateY(0) } 90% { transform: translateY(2px) } }
-@keyframes hall-laugh { 0%,100% { transform: translateY(0) scale(1) } 20% { transform: translateY(-3px) scale(1.04) } 40% { transform: translateY(0) } 60% { transform: translateY(-2px) } }
-@keyframes hall-sip { 0%,70%,100% { transform: rotate(0) } 78%,92% { transform: rotate(-10deg) translateY(-1px) } }
-.hall-top { position: absolute; left: 24px; top: 48px; width: 118px; height: 38px; border-radius: 50%; z-index: 2;
-  background: radial-gradient(ellipse at 42% 32%, #f0e6d6 0 28%, #e2d3bb 29% 31%, transparent 32%),
-    radial-gradient(ellipse at 45% 35%, #dca56b, #b27440 62%, #8a5228); box-shadow: 0 5px 0 #5e3518, 0 14px 14px rgba(0,0,0,.3); }
-.hall-table.is-busy .hall-top { box-shadow: 0 5px 0 #5e3518, 0 14px 14px rgba(0,0,0,.3), 0 0 0 3px rgba(252,211,77,.8), 0 0 18px rgba(252,211,77,.45); }
-.hall-cup { position: absolute; top: 5px; width: 10px; height: 10px; border-radius: 0 0 4px 4px; background: #fff; box-shadow: 0 1px 0 #bbb;
-  animation: hall-pop .35s cubic-bezier(.3,1.6,.5,1) both; }
-.hall-cup::before { content: ""; position: absolute; inset: 1px 1px auto 1px; height: 3px; border-radius: 50%; background: #6b3f20; }
-.hall-cup .hall-steam { left: 3px; top: -12px; width: 3px; height: 10px; }
-@keyframes hall-pop { 0% { transform: scale(0) } 100% { transform: scale(1) } }
-.hall-name { position: absolute; left: 50%; top: 52%; transform: translate(-50%, -50%); font: 900 15px/1 sans-serif; color: #5a341a;
-  white-space: nowrap; max-width: 90px; overflow: hidden; text-overflow: ellipsis; }
-.hall-leg { position: absolute; left: 79px; top: 88px; width: 8px; height: 24px; background: #4a2a14; z-index: 1; }
-.hall-foot { position: absolute; left: 64px; top: 108px; width: 38px; height: 8px; border-radius: 50%; background: #3a2010; z-index: 1; }
-
-/* labels: total + time on top, stage pill below */
-.hall-bubble { position: absolute; left: 50%; top: -14px; transform: translateX(-50%); z-index: 9; white-space: nowrap;
-  font: 600 12px sans-serif; color: #3b2416; background: #fff6e0; padding: 2px 10px; border-radius: 999px; box-shadow: 0 2px 8px rgba(0,0,0,.3); }
-.hall-bubble b { font-weight: 900; color: #8a3b12; }
-.hall-bubble small { opacity: .7; }
-.hall-free { position: absolute; left: 50%; top: 118px; transform: translateX(-50%); font: 700 11px sans-serif; color: #fff1da; opacity: .75; }
-.hall-stage { position: absolute; left: 50%; top: 116px; transform: translateX(-50%); z-index: 9; white-space: nowrap; display: inline-flex; align-items: center; gap: 5px;
-  font: 800 11px sans-serif; padding: 2px 10px; border-radius: 999px; color: #fff; box-shadow: 0 2px 6px rgba(0,0,0,.3);
-  animation: hall-pill .4s cubic-bezier(.3,1.6,.5,1) both; }
-@keyframes hall-pill { 0% { transform: translateX(-50%) scale(0) } 100% { transform: translateX(-50%) scale(1) } }
-.hall-stage.is-ordering { background: #3b6fd6; }
-.hall-stage.is-preparing { background: #e08a1e; }
-.hall-stage.is-served { background: #2e9d5b; }
-.hall-ring { width: 10px; height: 10px; border-radius: 50%; border: 2px solid rgba(255,255,255,.35); border-top-color: #fff; animation: hall-spin .8s linear infinite; }
-@keyframes hall-spin { to { transform: rotate(360deg) } }
-
-/* the story of an order */
-.hall-waiter-note { position: absolute; left: 150px; top: 30px; z-index: 7; animation: hall-come 1.6s ease-out 1.2s both; }
-.hall-waiter-note .hall-waiter-svg { animation: none; }
-.hall-pencil { animation: hall-write .5s ease-in-out infinite; transform-origin: 50px 42px; }
-@keyframes hall-write { 0%,100% { transform: rotate(0) } 50% { transform: rotate(-14deg) } }
-@keyframes hall-come { 0% { transform: translate(calc(var(--bar-x) * .9), var(--bar-y)); opacity: 0 } 15% { opacity: 1 } 100% { transform: translate(0,0); opacity: 1 } }
-.hall-ticket { position: absolute; left: 70px; top: 30px; z-index: 30; font-size: 20px; animation: hall-fly 1.6s cubic-bezier(.4,0,.6,1) .2s both; }
-@keyframes hall-fly { 0% { transform: translate(0,0) scale(1) rotate(0); opacity: 1 } 60% { opacity: 1 }
-  100% { transform: translate(var(--bar-x), var(--bar-y)) scale(.4) rotate(360deg); opacity: 0 } }
-.hall-delivery { position: absolute; left: 150px; top: 26px; z-index: 30; animation: hall-deliver 3.4s ease-in-out both; }
-@keyframes hall-deliver { 0% { transform: translate(var(--bar-x), var(--bar-y)); opacity: 0 } 6% { opacity: 1 } 55% { transform: translate(0,0) }
-  75% { transform: translate(0,0); opacity: 1 } 100% { transform: translate(calc(var(--bar-x) * .5), calc(var(--bar-y) * .5)); opacity: 0 } }
-.hall-paid { position: absolute; left: 50%; top: 20px; z-index: 30; transform: translateX(-50%); white-space: nowrap; font: 900 13px sans-serif; color: #3b2416;
-  background: #fcd34d; padding: 3px 12px; border-radius: 999px; box-shadow: 0 4px 12px rgba(0,0,0,.35); animation: hall-paid 2.4s ease-out both; }
-@keyframes hall-paid { 0% { transform: translate(-50%, 10px) scale(.5); opacity: 0 } 15% { transform: translate(-50%, 0) scale(1.1); opacity: 1 }
-  70% { transform: translate(-50%, -6px) scale(1); opacity: 1 } 100% { transform: translate(-50%, -26px); opacity: 0 } }
-@media (prefers-reduced-motion: reduce) { .hall * { animation: none !important; } }
+/* the waiter */
+.iso-waiter { animation: iso-step .45s ease-in-out infinite; }
+.iso-leg-a, .iso-leg-b { transform-box: fill-box; transform-origin: top; animation: iso-leg .45s ease-in-out infinite; }
+.iso-leg-b { animation-direction: reverse; }
+@keyframes iso-step { 0%,100% { transform: translateY(0) } 50% { transform: translateY(-2.5px) } }
+@keyframes iso-leg { 0%,100% { transform: rotate(14deg) } 50% { transform: rotate(-14deg) } }
+.iso-roam { animation: iso-round 26s linear infinite; }
+.iso-come { animation: iso-come 1.8s ease-out 1.2s both; }
+.iso-come .iso-waiter { animation: none; }
+.iso-come .iso-leg-a, .iso-come .iso-leg-b { animation: none; }
+.iso-pencil { transform-box: fill-box; transform-origin: top; animation: iso-write .5s ease-in-out infinite; }
+@keyframes iso-write { 0%,100% { transform: rotate(0) } 50% { transform: rotate(-16deg) } }
+@keyframes iso-come { 0% { transform: translate(var(--bar-x), var(--bar-y)); opacity: 0 } 12% { opacity: 1 } 100% { transform: translate(0,0); opacity: 1 } }
+.iso-ticket { animation: iso-fly 1.8s cubic-bezier(.4,0,.6,1) .2s both; }
+@keyframes iso-fly { 0% { transform: translate(0,0) scale(1); opacity: 1 } 70% { opacity: 1 } 100% { transform: translate(var(--bar-x), calc(var(--bar-y) - 40px)) scale(.4); opacity: 0 } }
+.iso-deliver { animation: iso-deliver 3.6s ease-in-out both; }
+@keyframes iso-deliver { 0% { transform: translate(var(--bar-x), var(--bar-y)); opacity: 0 } 6% { opacity: 1 } 55% { transform: translate(0,0) }
+  78% { transform: translate(0,0); opacity: 1 } 100% { transform: translate(calc(var(--bar-x) * .4), calc(var(--bar-y) * .4)); opacity: 0 } }
+.iso-cup { transform-box: fill-box; transform-origin: bottom; animation: iso-pop .35s cubic-bezier(.3,1.6,.5,1) both; }
+.iso-stage { animation: iso-pop .4s cubic-bezier(.3,1.6,.5,1) both; transform-box: fill-box; transform-origin: center; }
+@keyframes iso-pop { 0% { transform: scale(0) } 100% { transform: scale(1) } }
+.iso-paid { animation: iso-paid 2.6s ease-out both; transform-box: fill-box; transform-origin: center; }
+@keyframes iso-paid { 0% { transform: translate(0,10px) scale(.5); opacity: 0 } 15% { transform: translate(0,0) scale(1.1); opacity: 1 }
+  70% { transform: translate(0,-6px); opacity: 1 } 100% { transform: translate(0,-26px); opacity: 0 } }
+@media (prefers-reduced-motion: reduce) { .iso-hall * { animation: none !important; } }
 `;
