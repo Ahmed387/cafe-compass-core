@@ -11,6 +11,7 @@ import {
   type InventoryItemForm,
 } from "@/modules/supply/InventoryItemDialog";
 import { WasteLogDialog } from "@/modules/supply/WasteLogDialog";
+import { OpeningStockDialog } from "@/modules/supply/OpeningStockDialog";
 import { WASTE_BEARERS, type WasteBearer } from "@/modules/supply/WasteBearerPicker";
 import { useStaffCandidates } from "@/modules/operations/shift-workflow";
 import { useEffect, useMemo, useState } from "react";
@@ -177,6 +178,9 @@ function InventoryPage() {
   const [tab, setTab] = useState(search.tab);
   const [wipeDialog, setWipeDialog] = useState(false);
   const [wipeWord, setWipeWord] = useState("");
+  const [openingDialog, setOpeningDialog] = useState(false);
+  const [zeroDialog, setZeroDialog] = useState(false);
+  const [zeroWord, setZeroWord] = useState("");
   const [bulkDialog, setBulkDialog] = useState(false);
   const [bulkRows, setBulkRows] = useState<BulkRow[]>([{ ...emptyBulkRow }]);
   const [itemToDelete, setItemToDelete] = useState<{ id: string; name: string } | null>(null);
@@ -240,6 +244,25 @@ function InventoryPage() {
       ]) {
         queryClient.invalidateQueries({ queryKey: [key] });
       }
+    },
+    onError: showError,
+  });
+
+  // Zero every quantity of this branch (super admin): one cancellable "stock_reset" row per item.
+  const zeroStock = useMutation({
+    mutationFn: async () => {
+      const { data, error } = await supabase.rpc("reset_branch_stock", {
+        _branch_id: currentBranchId!,
+        _reason: "تصفير المخزن للبداية من جديد",
+      });
+      if (error) throw error;
+      return data as { items: number };
+    },
+    onSuccess: (data) => {
+      setZeroDialog(false);
+      setZeroWord("");
+      toast.success(lang === "ar" ? `تم تصفير ${data?.items ?? 0} خامة.` : `${data?.items ?? 0} items set to zero.`);
+      for (const key of ["branch-stock", "stock-movements"]) queryClient.invalidateQueries({ queryKey: [key] });
     },
     onError: showError,
   });
@@ -613,6 +636,11 @@ function InventoryPage() {
               </Button>
             )}
             {canAdjust && (
+              <Button variant="outline" icon={Plus} onClick={() => setOpeningDialog(true)}>
+                {lang === "ar" ? "الكمية الابتدائية" : "Opening stock"}
+              </Button>
+            )}
+            {canAdjust && (
               <Button
                 icon={ArrowLeftRight}
                 onClick={() => {
@@ -635,6 +663,17 @@ function InventoryPage() {
                   <DropdownMenuLabel className="text-xs text-muted-foreground">
                     {lang === "ar" ? "أدوات متقدمة" : "Advanced tools"}
                   </DropdownMenuLabel>
+                  {me?.roleNames.includes("Super Admin") && (
+                    <DropdownMenuItem
+                      onSelect={() => {
+                        setZeroWord("");
+                        setZeroDialog(true);
+                      }}
+                    >
+                      <Power className="me-2 h-4 w-4" />
+                      {lang === "ar" ? "تصفير كل الكميات" : "Set all stock to zero"}
+                    </DropdownMenuItem>
+                  )}
                   <DropdownMenuItem
                     className="text-destructive focus:text-destructive"
                     onSelect={() => {
@@ -675,6 +714,41 @@ function InventoryPage() {
               onClick={() => wipeAll.mutate()}
             >
               {t("inv.wipeConfirm")}
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <OpeningStockDialog
+        open={openingDialog}
+        onOpenChange={setOpeningDialog}
+        items={items.data ?? []}
+        branchId={currentBranchId ?? null}
+        stockOf={(id) => Number(stock.data?.find((r) => r.item_id === id)?.quantity ?? 0)}
+      />
+
+      <AlertDialog open={zeroDialog} onOpenChange={setZeroDialog}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{lang === "ar" ? "تصفير كل كميات المخزن" : "Set all stock to zero"}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {lang === "ar"
+                ? "كل الخامات في الفرع ده هتبقى صفر. الخامات نفسها والريسيبي مش بتتمسح، وكل تصفير بيتسجل في الحركات وتقدر تلغيه. التصفير مش بيتحسب خسارة في الأرباح."
+                : "Every item in this branch goes to zero. Items and recipes stay; each reset is logged and can be cancelled. It is not counted as a loss."}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <div className="space-y-1">
+            <Label>{lang === "ar" ? "اكتب كلمة تصفير للتأكيد" : "Type تصفير to confirm"}</Label>
+            <Input value={zeroWord} onChange={(e) => setZeroWord(e.target.value)} placeholder="تصفير" className="text-start" />
+          </div>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t("common.cancel")}</AlertDialogCancel>
+            <Button
+              variant="destructive"
+              disabled={zeroWord.trim() !== "تصفير" || !currentBranchId || zeroStock.isPending}
+              onClick={() => zeroStock.mutate()}
+            >
+              {lang === "ar" ? "صفّر المخزن" : "Zero stock"}
             </Button>
           </AlertDialogFooter>
         </AlertDialogContent>
