@@ -74,7 +74,8 @@ import { useI18n } from "@/lib/i18n";
 import { invoiceSequence, printBaristaTicket, printReceipt } from "@/lib/receipt";
 import { fetchPosSettings } from "@/lib/pos-settings";
 import { royalConfig } from "@/lib/royal-points";
-import { appendRound, type SessionLine, type TableSession } from "@/lib/floor";
+import { appendRound, floorConfig, type SessionLine, type TableSession } from "@/lib/floor";
+import { SPACE_FLOOR_CSS, SpaceStrip } from "@/components/floor/SpaceFloor";
 import { printShiftCloseReport } from "@/lib/shift-close-print";
 import { useProductImageUrls } from "@/lib/product-images";
 import { softOpeningImage, type ServeType } from "@/lib/soft-opening-catalog";
@@ -1305,7 +1306,11 @@ function PosPage() {
   const royal = useQuery({
     queryKey: ["pos-settings"],
     enabled: canUse,
-    queryFn: async () => royalConfig((await fetchPosSettings()).visit_rewards),
+    queryFn: async () => {
+      const s = await fetchPosSettings();
+      // The owner's space look rides along: one light band on top of the cashier.
+      return { ...royalConfig(s.visit_rewards), space: Boolean(floorConfig(s.floor_tables).space) };
+    },
   });
   const visitRewardsOn = Boolean(royal.data?.enabled);
   const visitsNeeded = royal.data?.perReward ?? 10;
@@ -1721,6 +1726,12 @@ function PosPage() {
 
   return (
     <div>
+      {royal.data?.space && (
+        <>
+          <style>{SPACE_FLOOR_CSS}</style>
+          <SpaceStrip ar={lang === "ar"} />
+        </>
+      )}
       <PageHeader
         title={t("pos.title")}
         description={t("pos.subtitle")}

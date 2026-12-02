@@ -8,17 +8,18 @@ import bambooSilhouette from "@/assets/venue/bamboo-silhouette.jpg";
 import entrance from "@/assets/venue/entrance.jpg";
 import kiosk from "@/assets/venue/kiosk.jpg";
 import terrace from "@/assets/venue/terrace.jpg";
+import { SPACE_FLOOR_CSS, SpaceBackdrop } from "@/components/floor/SpaceFloor";
 import { MenuMusic } from "@/components/menu/MenuMusic";
 import { formatMoney } from "@/lib/format";
 import { CAN_SURCHARGE, softOpeningImage } from "@/lib/soft-opening-catalog";
-import { getMenuMedia, getMenuOffers, getQrMenuCatalog } from "@/lib/soft-opening.functions";
+import { getMenuMedia, getMenuOffers, getQrMenuCatalog, type MenuMedia } from "@/lib/soft-opening.functions";
 
 export const Route = createFileRoute("/menu")({
   loader: async () => {
     const [categories, offers, media] = await Promise.all([
       getQrMenuCatalog(),
       getMenuOffers().catch(() => []),
-      getMenuMedia().catch(() => ({ music: null, backgrounds: [] as string[] })),
+      getMenuMedia().catch((): MenuMedia => ({ music: null, backgrounds: [] })),
     ]);
     return { categories, offers, media };
   },
@@ -132,7 +133,8 @@ function SoftMenuPage() {
   const goTo = (slug: string) => document.getElementById(slug)?.scrollIntoView({ behavior: "smooth", block: "start" });
 
   return (
-    <main dir={ar ? "rtl" : "ltr"} className="soft-menu-theme min-h-screen bg-soft-night text-soft-foreground">
+    <main dir={ar ? "rtl" : "ltr"} className={`soft-menu-theme min-h-screen bg-soft-night text-soft-foreground ${media.space ? "space-qr" : ""}`}>
+      {media.space && <><style>{SPACE_FLOOR_CSS}</style><div className="space-scene space-sky" aria-hidden><SpaceBackdrop /></div></>}
       <section className="relative flex min-h-[92svh] items-end overflow-hidden">
         <VenueSlideshow ar={ar} uploaded={media.backgrounds} />
         <div className="absolute inset-0 bg-soft-hero" />
