@@ -59,6 +59,10 @@ const WORD_ALIASES: Record<string, string> = {
 
 /** A product with no close photo borrows the nearest drink's photo, never a cup icon. */
 const NEAREST: Array<[RegExp, string]> = [
+  [/brownies? hot chocolate/i, "brownies-hot-chocolate"],
+  [/cookies? hot chocolate/i, "cookies-hot-chocolate"],
+  [/marshmallow hot chocolate/i, "marshmallow-hot-chocolate"],
+  [/hot chocolate/i, "hot-chocolate"],
   [/hot chocolate/i, "hot-dark-mocha"],
   [/blackberry cold foam/i, "blackberry-cold-foam"],
   [/coconut cold foam/i, "coconut-cold-foam"],
