@@ -41,3 +41,15 @@ test("cold drinks get a cold default cup", () => {
   assert.equal(guessServeType("Iced Latte", ""), "cold");
   assert.equal(guessServeType("Espresso", ""), "hot");
 });
+
+test("every product gets the closest realistic photo, hot or iced by its category", async () => {
+  const { matchPhotoKey } = await import("../../src/lib/qr-menu.ts");
+  const keys = ["hot-latte", "iced-latte", "spanish-latte", "hot-dark-mocha", "cheesecake", "chocolate-milkshake", "pepsi", "hot-americano", "iced-americano"];
+  assert.equal(matchPhotoKey("Latte", "Hot Coffee & Espresso Bar", keys), "hot-latte");
+  assert.equal(matchPhotoKey("Iced Latte", "ICE COFFEE", keys), "iced-latte");
+  assert.equal(matchPhotoKey("Americano", "Hot Coffee", keys), "hot-americano");
+  assert.equal(matchPhotoKey("MARSHMALLOW HOT CHOCOLATE", "Hot Coffee", keys), "hot-dark-mocha");
+  assert.equal(matchPhotoKey("STRAWBERRY CLOUDY CAKE", "Desserts", keys), "cheesecake");
+  assert.equal(matchPhotoKey("Cherry Cola", "MOJITO", keys), "pepsi");
+  assert.equal(matchPhotoKey("Something New", "Other", keys), "");
+});

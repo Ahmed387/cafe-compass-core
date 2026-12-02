@@ -11,6 +11,7 @@ import type {
   SoftOpeningItem,
   SoftOpeningVariant,
 } from "./soft-opening-catalog";
+import { ITEM_IMAGE_KEYS } from "./soft-opening-catalog";
 
 type CategoryRow = Omit<SoftOpeningCategory, "items">;
 type ItemRow = Omit<SoftOpeningItem, "variants" | "addons">;
@@ -35,7 +36,7 @@ export const getQrMenuCatalog = createServerFn({ method: "GET" }).handler(
       if (item.name_en) art.set(normalizeName(item.name_en), value);
     }
     const photos = await signProductPhotos(live.products.map((p) => p.image_url).filter((u): u is string => Boolean(u)));
-    return buildProductMenu(live.products, live.categories, art, photos);
+    return buildProductMenu(live.products, live.categories, art, photos, ITEM_IMAGE_KEYS);
   },
 );
 

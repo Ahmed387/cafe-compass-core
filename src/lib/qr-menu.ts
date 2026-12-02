@@ -38,6 +38,67 @@ export function guessServeType(name: string, categoryName: string): ServeType {
   return "none";
 }
 
+const WORD_ALIASES: Record<string, string> = { ice: "iced", "7up": "seven up", amricano: "americano", yanson: "anise" };
+
+/** A product with no close photo borrows the nearest drink's photo, never a cup icon. */
+const NEAREST: Array<[RegExp, string]> = [
+  [/hot chocolate/i, "hot-dark-mocha"],
+  [/blackberry cold foam/i, "blackberry-cold-foam"],
+  [/coconut cold foam/i, "coconut-cold-foam"],
+  [/cloudy cake/i, "cheesecake"],
+  [/nutella milkshake/i, "chocolate-milkshake"],
+  [/cherry cola/i, "pepsi"],
+  [/^frappe$/i, "classic-frappe"],
+  [/^frappuccino$/i, "classic-frappuccino"],
+  [/^macchiato single/i, "espresso-macchiato"],
+  [/pineapple smoothie/i, "pina-colada-smoothie"],
+  [/avocado/i, "fresh-avocado"],
+  [/lemon juice/i, "fresh-lemon"],
+  [/passion mojito/i, "passion-fruit-mojito"],
+  [/creamy v60/i, "v60-chemex"],
+];
+
+function words(text: string) {
+  return text
+    .toLowerCase()
+    .replace(/\(.*?\)/g, " ")
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean)
+    .flatMap((w) => (WORD_ALIASES[w] ?? w).split(" "));
+}
+
+/**
+ * The bundled realistic photo that best fits a product's English name, so every item on the QR
+ * menu has a real-looking picture until the owner uploads one. Hot and iced versions follow the
+ * product's category. Empty when nothing fits.
+ */
+export function matchPhotoKey(name: string, categoryName: string, keys: string[]): string {
+  const available = new Set(keys);
+  for (const [re, key] of NEAREST) if (re.test(name) && available.has(key)) return key;
+  const own = new Set(words(name));
+  const cat = categoryName.toLowerCase();
+  // Hot or iced from the name, else from the category: a small bonus, never a penalty on the name.
+  const temp = own.has("iced") ? "iced" : own.has("hot") ? "hot" : /\bice/.test(cat) ? "iced" : /\bhot/.test(cat) ? "hot" : "";
+  const base = [...own].filter((w) => w !== "hot" && w !== "iced");
+  let best = "";
+  let bestScore = 2;
+  for (const key of keys) {
+    const kw = key.split("-");
+    const core = kw.filter((w) => w !== "hot" && w !== "iced");
+    const hit = core.filter((w) => own.has(w)).length;
+    if (hit === 0) continue;
+    const keyTemp = kw.includes("iced") ? "iced" : kw.includes("hot") ? "hot" : "";
+    const tempScore = !keyTemp ? 0 : keyTemp === temp ? 1 : -3;
+    const lead = base[0] && core.includes(base[0]) ? 0.1 : 0;
+    const score = hit * 3 - (core.length - hit) * 2 - (base.length - hit) * 0.5 + tempScore + lead;
+    if (score > bestScore) {
+      best = key;
+      bestScore = score;
+    }
+  }
+  return best;
+}
+
 /**
  * Sizes on the QR menu, matching the cashier: when every size is an upgrade (none at +0), the base
  * price is still sold as "Single", so it is listed first.
@@ -68,6 +129,7 @@ export function buildProductMenu(
   categories: MenuCategory[],
   art: Map<string, MenuArt>,
   photos: Map<string, string>,
+  photoKeys: string[] = [],
 ): SoftOpeningCategory[] {
   const byId = new Map(categories.map((c) => [c.id, c]));
   const other: MenuCategory = { id: "other", name: "More", name_ar: "أصناف أخرى", display_order: 9999 };
@@ -88,7 +150,7 @@ export function buildProductMenu(
       name_ar: nameAr,
       name_en: p.name,
       price: base,
-      image_key: own?.image_key ?? "",
+      image_key: own?.image_key || matchPhotoKey(p.name, category.name, photoKeys),
       image_url: p.image_url ? (photos.get(p.image_url) ?? null) : null,
       display_order: Number(p.display_order ?? 0),
       serve_type: own?.serve_type ?? guessServeType(`${p.name} ${nameAr}`, `${category.name} ${category.name_ar ?? ""}`),

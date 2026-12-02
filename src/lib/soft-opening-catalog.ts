@@ -4,6 +4,11 @@ const imageModules = import.meta.glob("../assets/soft-menu/items/*.jpg", {
   query: "?url",
 }) as Record<string, string>;
 
+/** Names of the realistic drink and dessert photos bundled with the app (file name without .jpg). */
+export const ITEM_IMAGE_KEYS: string[] = Object.keys(imageModules).map((path) =>
+  path.replace(/^.*\//, "").replace(/\.jpg$/, ""),
+);
+
 export type SoftOpeningVariant = {
   id: string;
   key: string;
