@@ -1,6 +1,6 @@
 import { WasteCell } from "@/modules/supply/WasteCell";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Plus, Save, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -31,7 +31,7 @@ export function RecipeMatrixPage() {
     queryKey: ["recipe-matrix-base"],
     queryFn: async () => {
       const [p, inv, r] = await Promise.all([
-        supabase.from("products").select("id,name,is_active").eq("is_active", true).order("name"),
+        supabase.from("products").select("id,name,name_ar,is_active").eq("is_active", true).order("name"),
         supabase.from("inventory_items").select("id,name,name_ar,unit,cost_per_unit,waste_pct").eq("is_active", true).order("name"),
         supabase.from("product_recipes").select("product_id"),
       ]);
@@ -40,7 +40,7 @@ export function RecipeMatrixPage() {
       if (r.error) throw r.error;
       const withRecipe = new Set(r.data.map((x) => x.product_id));
       return {
-        products: p.data.map((x) => ({ id: x.id, name: x.name, has: withRecipe.has(x.id) })),
+        products: p.data.map((x) => ({ id: x.id, name: x.name_ar || x.name, has: withRecipe.has(x.id) })),
         inv: inv.data.map((i): Inv => ({ id: i.id, name: i.name_ar || i.name, name_en: i.name, unit: i.unit, cost: Number(i.cost_per_unit ?? 0), waste: Number(i.waste_pct ?? 0) })),
       };
     },
@@ -72,8 +72,12 @@ export function RecipeMatrixPage() {
     },
   });
 
+  // Load the saved recipe once per fetch. Editing a waste % refreshes the item list (invMap);
+  // that must not wipe quantities or lines the user has typed but not saved yet.
+  const loadedRecipe = useRef<unknown>(null);
   useEffect(() => {
-    if (!detail.data) return;
+    if (!detail.data || invMap.size === 0 || loadedRecipe.current === detail.data) return;
+    loadedRecipe.current = detail.data;
     setLines(
       detail.data.recipe.map((r) => {
         const stockUnit = invMap.get(r.item_id)?.unit ?? "";
