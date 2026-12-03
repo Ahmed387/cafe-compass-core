@@ -366,7 +366,7 @@ export function TreasuryPage() {
         <Card>
           <CardHeader className="pb-2">
             <CardTitle className="text-sm font-medium text-muted-foreground">
-              {ar ? "أدراج الورديات المفتوحة" : "Open drawers"}
+              {ar ? "الدرج" : "Drawers"}
             </CardTitle>
           </CardHeader>
           <CardContent>
@@ -375,8 +375,8 @@ export function TreasuryPage() {
             </p>
             <p className="mt-1 text-xs text-muted-foreground">
               {ar
-                ? "المفروض يكون في الدرج دلوقتي: الفكة + الكاش اللي دخل − المرتجع كاش − مصروفات الدرج."
-                : "Should be in the drawer now: float + cash in − cash refunds − drawer expenses."}
+                ? "المفروض يكون في الدرج دلوقتي: الفكة + الكاش اللي دخل − المرتجع كاش − مصروفات الدرج. ولو مفيش وردية: الفكة اللي اتسابت للوردية الجاية."
+                : "Should be in the drawer now: float + cash in − cash refunds − drawer expenses. With no shift open: the float left for the next one."}
             </p>
           </CardContent>
         </Card>
@@ -559,7 +559,7 @@ export function TreasuryPage() {
                 <TableBody>
                   {(cost?.expense_breakdown ?? []).map((row) => (
                     <TableRow key={row.category}>
-                      <TableCell>{ar ? (row.category_ar ?? row.category) : row.category}</TableCell>
+                      <TableCell>{ar ? (row.category_ar ?? (row.category === "Other" ? "بدون تصنيف" : row.category)) : row.category}</TableCell>
                       <TableCell className="text-end tabular-nums">
                         {formatMoney(row.amount, currency, lang)}
                       </TableCell>

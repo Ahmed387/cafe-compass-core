@@ -1379,6 +1379,7 @@ export const dict: Dict = {
   "role.Manager": { en: "Manager", ar: "مدير" },
   "role.Cashier": { en: "Cashier", ar: "كاشير" },
   "role.Partner": { en: "Partner", ar: "شريك" },
+  "role.Barista": { en: "Barista", ar: "باريستا" },
   // Permission modules
   "permmod.users": { en: "Users", ar: "المستخدمون" },
   "permmod.products": { en: "Menu & products", ar: "المنيو والمنتجات" },

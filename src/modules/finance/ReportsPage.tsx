@@ -39,7 +39,8 @@ type CogsReport = {
 type ExpensesSummary = {
   approved_total: number;
   pending_total: number;
-  by_category: Array<{ category: string; amount: number }>;
+  // category_ar arrives once migration 20261203092000 is applied; older databases send only category.
+  by_category: Array<{ category: string; category_ar?: string | null; amount: number }>;
 };
 
 import { EmptyState, NoPermission, PageHeader } from "@/components/layout/AppShell";
@@ -563,7 +564,7 @@ export function ReportsPage() {
                   <TableBody>
                     {expenseByCategory.map((row) => (
                       <TableRow key={row.category}>
-                        <TableCell className="font-medium">{row.category}</TableCell>
+                        <TableCell className="font-medium">{lang === "ar" ? (row.category_ar ?? row.category) : row.category}</TableCell>
                         <TableCell className="text-end">{money(Number(row.amount))}</TableCell>
                       </TableRow>
                     ))}

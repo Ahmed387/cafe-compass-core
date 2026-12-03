@@ -80,6 +80,16 @@ const AR_ACTIONS: Record<string, string> = {
   set_salary_type: "تغيير نوع المرتب",
   reset_test_shift: "حذف وردية تجريبية",
   "attendance.upsert": "تسجيل حضور",
+  "settings.receipt_footer": "تعديل رسالة أسفل الفاتورة",
+  "settings.qr_menu_media": "تعديل موسيقى وخلفيات المنيو",
+  "settings.update": "تعديل الإعدادات",
+  "product.price_change": "تغيير سعر منتج",
+  "employee.create": "إضافة موظف",
+  "user.create": "إضافة حساب دخول",
+  "user.email_change": "تغيير إيميل مستخدم",
+  "user.password_reset": "تغيير باسورد مستخدم",
+  "auth.password_reset": "تغيير الباسورد",
+  "auth.logout": "تسجيل خروج",
 };
 
 const AR_WORDS: Record<string, string> = {

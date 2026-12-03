@@ -23,6 +23,7 @@ import { formatDateTime, formatMoney } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
 import { invoiceSequence } from "@/lib/receipt";
 import { addDays, businessToday } from "@/core/finance/business-dates";
+import { methodLabel } from "@/lib/method-labels";
 import { isCancellation, splitRefundStats } from "@/core/finance/cancellations";
 
 export const Route = createFileRoute("/_authenticated/refunds")({
@@ -326,7 +327,7 @@ function RefundsPage() {
                         .join(", ") || (row.origin === "void" ? (ar ? "إلغاء صنف" : "Voided line") : "—")}
                     </TableCell>
                     <TableCell className="w-28 text-center text-xs">
-                      {row.method_key ?? "cash"}
+                      {methodLabel(row.method_key ?? "cash", lang)}
                     </TableCell>
                     <TableCell className="w-32 whitespace-nowrap text-end tabular-nums">
                       {formatMoney(row.amount, currency, lang)}
@@ -343,7 +344,7 @@ function RefundsPage() {
                       </Badge>
                     </TableCell>
                     <TableCell className="min-w-40 max-w-64 text-xs text-muted-foreground">
-                      {row.reason ?? "—"}
+                      {row.reason?.replace(/^Auto refund for removed item: /, "") || "—"}
                       {row.reclassify_note && (
                         <span className="mt-1 block">
                           {ar ? "اتغيّر نوعها: " : "Type switched: "}
