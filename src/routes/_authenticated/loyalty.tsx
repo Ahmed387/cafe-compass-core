@@ -577,7 +577,7 @@ function EditCustomerDialog({ customer, onClose, money, lang }: {
     onSuccess: (mode) => {
       toast.success(
         mode === "archived"
-          ? ar ? "العميل ليه فواتير، فاتشال من القوائم وسجله محفوظ" : "Customer has invoices, so they were archived (history kept)"
+          ? ar ? "العميل اتشال من القوائم، وسجله محفوظ" : "Customer removed from the lists (history kept)"
           : ar ? "تم حذف العميل" : "Customer deleted",
       );
       qc.invalidateQueries({ queryKey: ["cashback-customers"] });
