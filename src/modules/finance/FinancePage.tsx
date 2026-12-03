@@ -195,7 +195,10 @@ function ExpensesTab() {
           : await supabase.rpc("review_expense", { _expense_id: id, _decision: "restore" });
       if (error) throw error;
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["expenses"] }),
+    onSuccess: (_d, v) => {
+      queryClient.invalidateQueries({ queryKey: ["expenses"] });
+      if (v.status === "cancelled") toast.success(lang === "ar" ? "المصروف اتلغى ومش هيتحسب في المكسب" : "Expense cancelled");
+    },
     onError: (error) => toast.error(friendlyError(error, lang)),
   });
 
@@ -403,7 +406,8 @@ function ExpensesTab() {
                           {t("fin.correctAmount")}
                         </Button>
                       )}
-                      {can("expenses.edit") && row.status === "active" && (
+                      {/* Approved expenses are final (the database refuses to cancel them); fix them with a correction. */}
+                      {can("expenses.edit") && row.status === "active" && !row.approved_at && (
                         <Button
                           size="sm"
                           variant="ghost"
