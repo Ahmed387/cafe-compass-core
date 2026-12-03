@@ -26,6 +26,8 @@ type Live = {
   drawers: Drawer[];
   accounts: Account[];
   cash_total: number;
+  /** Float a closed shift left in the drawer for the next one (no shift open). */
+  held_float?: number;
   can_profit: boolean;
   today: null | {
     orders: number;
@@ -84,6 +86,7 @@ export function LivePositionPanel() {
   if (!d) return null;
 
   const drawerNow = d.drawers.reduce((s, x) => s + Number(x.drawer_now), 0);
+  const held = Number(d.held_float ?? 0);
   const row = (label: string, value: string, strong = false) => (
     <div className="flex justify-between gap-3 text-sm">
       <span className="text-muted-foreground">{label}</span>
@@ -102,8 +105,14 @@ export function LivePositionPanel() {
           size="master"
           tone="brand"
           label={ar ? "في الدرج دلوقتي" : "In the drawer now"}
-          value={d.drawers.length ? money(drawerNow) : ar ? "مفيش وردية" : "No open shift"}
-          hint={d.drawers.map((x) => x.cashier ?? "—").join("، ")}
+          value={d.drawers.length ? money(drawerNow) : held > 0 ? money(held) : ar ? "مفيش وردية" : "No open shift"}
+          hint={
+            d.drawers.length
+              ? d.drawers.map((x) => x.cashier ?? "—").join("، ")
+              : held > 0
+                ? ar ? "مفيش وردية · فكة متسابة للوردية الجاية" : "No open shift · float left for the next one"
+                : ""
+          }
           formula={
             ar
               ? "فكّة البداية + الكاش اللي اتدفع − المرتجعات الكاش − مصروفات الدرج."
@@ -144,7 +153,7 @@ export function LivePositionPanel() {
           hint={ar ? "الخزنة والبنك والمحافظ والدرج" : "Safe, bank, wallets and drawer"}
           formula={
             ar
-              ? "رصيد كل حساب في الخزينة + اللي في الأدراج المفتوحة."
+              ? "رصيد كل حساب في الخزينة + اللي في الأدراج (ومنها الفكة المتسابة بين الورديات)."
               : "Every treasury account balance + open drawers."
           }
           details={
@@ -154,6 +163,7 @@ export function LivePositionPanel() {
               ))}
               {d.drawers.length > 0 &&
                 row(ar ? "الأدراج المفتوحة" : "Open drawers", money(drawerNow))}
+              {held > 0 && row(ar ? "فكة متسابة في الدرج" : "Float left in the drawer", money(held))}
             </div>
           }
         />
