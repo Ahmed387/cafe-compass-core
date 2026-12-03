@@ -559,7 +559,7 @@ export function TreasuryPage() {
                 <TableBody>
                   {(cost?.expense_breakdown ?? []).map((row) => (
                     <TableRow key={row.category}>
-                      <TableCell>{ar ? (row.category_ar ?? row.category) : row.category}</TableCell>
+                      <TableCell>{ar ? (row.category_ar ?? (row.category === "Other" ? "بدون تصنيف" : row.category)) : row.category}</TableCell>
                       <TableCell className="text-end tabular-nums">
                         {formatMoney(row.amount, currency, lang)}
                       </TableCell>
